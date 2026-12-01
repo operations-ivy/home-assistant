@@ -1,0 +1,1390 @@
+# The CYD panels' shared part: everything but the board. Included by
+# cyd-panel.yaml (the 2.8" ESP32-2432S028R) and cyd-panel-35.yaml (the 3.5"
+# E32R35T); each sets the substitutions this file uses (sizes for its
+# screen) and its own hardware, name and keys. Both stand tall (portrait).
+#
+# Pages, switched from the bar at the bottom:
+#   STATUS   the clock and each calendar's next event (shown at boot)
+#   CLIMATE  inside (the ecobee), bedroom and outside, the weather;
+#            climate.thermostat's heat and cool setpoints and mode
+#   LIGHTS   light.lamp, light.lamp2 (bedroom), light.living_room_lamp3
+#   SHOP     the shopping list (todo.shopping_list, through
+#            sensor.shopping_list_items): tap an item when it's bought,
+#            + ADD types a new one on the on-screen keyboard
+#
+# Setpoint changes stay inside the guardrails (input_number.thermostat_setpoint_min
+# and _max, the same ones the LCARS panel enforces), keep the heat and cool
+# setpoints 5 °F apart in heat_cool, and are refused while
+# input_select.lcars_panel_lock is hard_locked or Home Assistant isn't
+# connected. A change is sent 1.5 s after the last tap, so a run of taps is
+# one change.
+#
+# The screen dims to 15% after 2 minutes untouched; the first tap after
+# that only wakes it.
+#
+# Actions need the integration's "Allow the device to perform Home Assistant
+# actions" option on (README.md here).
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+# ------------------------------------------------- from Home Assistant
+
+sensor:
+  - platform: homeassistant
+    id: shop_count
+    entity_id: sensor.shopping_list_items
+    on_value: {script.execute: show_shopping}
+  - platform: homeassistant
+    id: inside_temp
+    entity_id: climate.thermostat
+    attribute: current_temperature
+    on_value:
+      - lvgl.label.update:
+          id: home_inside_temp
+          text: {format: "%.0f°", args: [x]}
+  - platform: homeassistant
+    id: inside_humidity
+    entity_id: climate.thermostat
+    attribute: current_humidity
+    on_value:
+      - lvgl.label.update:
+          id: home_inside_hum
+          text: {format: "%.0f%%", args: [x]}
+  - platform: homeassistant
+    id: ha_target_low
+    entity_id: climate.thermostat
+    attribute: target_temp_low
+    on_value: {script.execute: setpoints_from_ha}
+  - platform: homeassistant
+    id: ha_target_high
+    entity_id: climate.thermostat
+    attribute: target_temp_high
+    on_value: {script.execute: setpoints_from_ha}
+  - platform: homeassistant
+    id: ha_target
+    entity_id: climate.thermostat
+    attribute: temperature
+    on_value: {script.execute: setpoints_from_ha}
+  - platform: homeassistant
+    id: guard_min
+    entity_id: input_number.thermostat_setpoint_min
+    on_value: {script.execute: show_climate}
+  - platform: homeassistant
+    id: guard_max
+    entity_id: input_number.thermostat_setpoint_max
+    on_value: {script.execute: show_climate}
+  - platform: homeassistant
+    id: bedroom_temp
+    entity_id: sensor.bedroom_temperature
+    on_value:
+      - lvgl.label.update:
+          id: home_bedroom_temp
+          text: {format: "%.0f°", args: [x]}
+  - platform: homeassistant
+    id: bedroom_humidity
+    entity_id: sensor.bedroom_humidity
+    on_value:
+      - lvgl.label.update:
+          id: home_bedroom_hum
+          text: {format: "%.0f%%", args: [x]}
+  - platform: homeassistant
+    id: outside_temp
+    entity_id: sensor.outside_temperature
+    on_value:
+      - lvgl.label.update:
+          id: home_outside_temp
+          text: {format: "%.0f°", args: [x]}
+  - platform: homeassistant
+    id: outside_humidity
+    entity_id: sensor.outside_humidity
+    on_value:
+      - lvgl.label.update:
+          id: home_outside_hum
+          text: {format: "%.0f%%", args: [x]}
+  # Brightness 0-255; absent (NaN) while a lamp is off.
+  - platform: homeassistant
+    id: lamp1_brightness
+    entity_id: light.lamp
+    attribute: brightness
+    on_value:
+      - if:
+          condition: {lambda: "return !std::isnan(x);"}
+          then:
+            - lvgl.slider.update: {id: lamp1_slider, value: !lambda "return roundf(x / 2.55f);"}
+  - platform: homeassistant
+    id: lamp2_brightness
+    entity_id: light.lamp2
+    attribute: brightness
+    on_value:
+      - if:
+          condition: {lambda: "return !std::isnan(x);"}
+          then:
+            - lvgl.slider.update: {id: lamp2_slider, value: !lambda "return roundf(x / 2.55f);"}
+  - platform: homeassistant
+    id: lamp3_brightness
+    entity_id: light.living_room_lamp3
+    attribute: brightness
+    on_value:
+      - if:
+          condition: {lambda: "return !std::isnan(x);"}
+          then:
+            - lvgl.slider.update: {id: lamp3_slider, value: !lambda "return roundf(x / 2.55f);"}
+
+text_sensor:
+  # The shopping list's first 10 open items, one per line (HA's
+  # k8s_config/ha/shopping.yaml).
+  - platform: homeassistant
+    id: shop_items
+    entity_id: sensor.shopping_list_items
+    attribute: items
+    on_value: {script.execute: show_shopping}
+  - platform: homeassistant
+    id: hvac_mode
+    entity_id: climate.thermostat
+    on_value: {script.execute: setpoints_from_ha}
+  - platform: homeassistant
+    id: panel_lock
+    entity_id: input_select.lcars_panel_lock
+    on_value: {script.execute: show_climate}
+  - platform: homeassistant
+    id: weather_state
+    entity_id: weather.forecast_home
+    on_value: {script.execute: show_climate}
+  - platform: homeassistant
+    id: cal_home_msg
+    entity_id: calendar.nineteenthstreethome
+    attribute: message
+    on_value: {script.execute: show_status}
+  - platform: homeassistant
+    id: cal_home_start
+    entity_id: calendar.nineteenthstreethome
+    attribute: start_time
+    on_value: {script.execute: show_status}
+  - platform: homeassistant
+    id: cal_gmail_msg
+    entity_id: calendar.nineteenthstreethome_gmail_com
+    attribute: message
+    on_value: {script.execute: show_status}
+  - platform: homeassistant
+    id: cal_gmail_start
+    entity_id: calendar.nineteenthstreethome_gmail_com
+    attribute: start_time
+    on_value: {script.execute: show_status}
+  - platform: homeassistant
+    id: cal_birthdays_msg
+    entity_id: calendar.birthdays
+    attribute: message
+    on_value: {script.execute: show_status}
+  - platform: homeassistant
+    id: cal_birthdays_start
+    entity_id: calendar.birthdays
+    attribute: start_time
+    on_value: {script.execute: show_status}
+  - platform: homeassistant
+    id: cal_holidays_msg
+    entity_id: calendar.holidays_in_united_states
+    attribute: message
+    on_value: {script.execute: show_status}
+  - platform: homeassistant
+    id: cal_holidays_start
+    entity_id: calendar.holidays_in_united_states
+    attribute: start_time
+    on_value: {script.execute: show_status}
+  - platform: homeassistant
+    id: lamp1_state
+    entity_id: light.lamp
+    on_value:
+      - lambda: id(show_lamp)->execute(id(lamp1_switch), id(lamp1_slider), x);
+  - platform: homeassistant
+    id: lamp2_state
+    entity_id: light.lamp2
+    on_value:
+      - lambda: id(show_lamp)->execute(id(lamp2_switch), id(lamp2_slider), x);
+  - platform: homeassistant
+    id: lamp3_state
+    entity_id: light.living_room_lamp3
+    on_value:
+      - lambda: id(show_lamp)->execute(id(lamp3_switch), id(lamp3_slider), x);
+
+# ------------------------------------------------------- the thermostat
+
+globals:
+  - id: cursor_on
+    type: bool
+    initial_value: "true"
+  # The setpoints on screen: Home Assistant's, or the user's while a change
+  # waits to be sent.
+  - id: heat_sp
+    type: float
+    initial_value: NAN
+  - id: cool_sp
+    type: float
+    initial_value: NAN
+
+script:
+  # SHOP: one row per open item (up to 10; the rest as "+N more").
+  - id: show_shopping
+    then:
+      - lambda: |-
+          lv_obj_t *rows[] = {id(shop_row_0), id(shop_row_1), id(shop_row_2), id(shop_row_3), id(shop_row_4), id(shop_row_5), id(shop_row_6), id(shop_row_7), id(shop_row_8), id(shop_row_9)};
+          lv_obj_t *labels[] = {id(shop_lbl_0), id(shop_lbl_1), id(shop_lbl_2), id(shop_lbl_3), id(shop_lbl_4), id(shop_lbl_5), id(shop_lbl_6), id(shop_lbl_7), id(shop_lbl_8), id(shop_lbl_9)};
+          const std::string &text = id(shop_items).state;
+          size_t start = 0, n = 0;
+          while (n < 10 && !text.empty() && start <= text.size()) {
+            size_t end = text.find('\n', start);
+            if (end == std::string::npos) end = text.size();
+            lv_label_set_text(labels[n], text.substr(start, end - start).c_str());
+            lv_obj_clear_flag(rows[n], LV_OBJ_FLAG_HIDDEN);
+            n++;
+            start = end + 1;
+          }
+          for (size_t i = n; i < 10; i++) lv_obj_add_flag(rows[i], LV_OBJ_FLAG_HIDDEN);
+          int total = std::isnan(id(shop_count).state) ? (int) n : (int) id(shop_count).state;
+          char head[48];
+          if (total == 0) snprintf(head, sizeof head, "nothing to buy");
+          else if (total > (int) n) snprintf(head, sizeof head, "%d to buy, +%d more", total, total - (int) n);
+          else snprintf(head, sizeof head, "%d to buy", total);
+          lv_label_set_text(id(shop_head), head);
+  # Home Assistant's setpoints, unless a change from the screen is pending.
+  - id: setpoints_from_ha
+    then:
+      - if:
+          condition:
+            not:
+              script.is_running: send_setpoints
+          then:
+            - lambda: |-
+                const auto &mode = id(hvac_mode).state;
+                if (mode == "heat") {
+                  id(heat_sp) = id(ha_target).state;
+                  id(cool_sp) = NAN;
+                } else if (mode == "cool") {
+                  id(heat_sp) = NAN;
+                  id(cool_sp) = id(ha_target).state;
+                } else if (mode == "heat_cool") {
+                  id(heat_sp) = id(ha_target_low).state;
+                  id(cool_sp) = id(ha_target_high).state;
+                } else {
+                  id(heat_sp) = NAN;
+                  id(cool_sp) = NAN;
+                }
+      - script.execute: show_climate
+
+  # STATUS: each calendar's next event, soonest first.
+  - id: show_status
+    then:
+      - lvgl.label.update:
+          id: status_list
+          text: !lambda |-
+            struct Ev { std::string start, msg; };
+            std::vector<Ev> evs;
+            auto add = [&](text_sensor::TextSensor *start, text_sensor::TextSensor *msg) {
+              if (!start->has_state() || !msg->has_state()) return;
+              const auto &s = start->state;
+              if (s.size() < 16 || msg->state.empty() || msg->state == "None") return;
+              evs.push_back({s, msg->state});
+            };
+            add(id(cal_home_start), id(cal_home_msg));
+            add(id(cal_gmail_start), id(cal_gmail_msg));
+            add(id(cal_birthdays_start), id(cal_birthdays_msg));
+            add(id(cal_holidays_start), id(cal_holidays_msg));
+            std::sort(evs.begin(), evs.end(), [](const Ev &a, const Ev &b) { return a.start < b.start; });
+            if (evs.empty()) return std::string("  (nothing coming up)");
+            std::string out;
+            for (const auto &e : evs) {
+              struct tm tm = {};
+              int hh = 0, mm = 0;
+              if (sscanf(e.start.c_str(), "%d-%d-%d %d:%d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &hh, &mm) < 3) continue;
+              tm.tm_year -= 1900; tm.tm_mon -= 1; tm.tm_hour = 12;
+              mktime(&tm);
+              char when[24];
+              strftime(when, sizeof when, "%a %m-%d", &tm);
+              std::string line = when;
+              if (hh || mm) line += str_sprintf(" %02d:%02d", hh, mm);
+              // The pixel font is ASCII: fold curly quotes, drop the rest.
+              std::string msg;
+              for (size_t i = 0; i < e.msg.size(); i++) {
+                unsigned char c = e.msg[i];
+                if (c < 0x80) { msg += (char) c; continue; }
+                if (c == 0xE2 && i + 2 < e.msg.size() && (unsigned char) e.msg[i + 1] == 0x80) {
+                  unsigned char d = e.msg[i + 2];
+                  msg += (d == 0x98 || d == 0x99) ? '\'' : (d == 0x9C || d == 0x9D) ? '"' : (d == 0x93 || d == 0x94) ? '-' : '?';
+                  i += 2;
+                }
+              }
+              if (msg.size() > ${status_chars}) msg = msg.substr(0, ${status_chars} - 1) + "~";
+              if (!out.empty()) out += "\n";
+              out += "> " + line + "\n  " + msg;
+            }
+            return out;
+
+  # Redraw the climate page from the globals and Home Assistant's state.
+  - id: show_climate
+    then:
+      - lvgl.label.update:
+          id: heat_value
+          text: !lambda |-
+            if (std::isnan(id(heat_sp))) return std::string("--");
+            return str_sprintf("%.0f°", id(heat_sp));
+      - lvgl.label.update:
+          id: cool_value
+          text: !lambda |-
+            if (std::isnan(id(cool_sp))) return std::string("--");
+            return str_sprintf("%.0f°", id(cool_sp));
+      - lvgl.label.update:
+          id: climate_note
+          text: !lambda |-
+            if (!id(climate_editable).state) {
+              if (id(panel_lock).state == "hard_locked") return std::string("! LOCKED FROM HOME ASSISTANT");
+              return std::string("! NO LINK TO HOME ASSISTANT");
+            }
+            std::string s = id(weather_state).state;
+            if (s.empty() || s == "unknown" || s == "unavailable") return std::string("");
+            if (s == "partlycloudy") s = "partly cloudy";
+            if (s == "clear-night") s = "clear";
+            for (auto &c : s) c = (c == '-' || c == '_') ? ' ' : toupper(c);
+            return "> WEATHER: " + s;
+      - lambda: |-
+          const bool on = id(climate_editable).state;
+          const auto &mode = id(hvac_mode).state;
+          auto set = [](lv_obj_t *obj, bool enabled) {
+            if (enabled) lv_obj_clear_state(obj, LV_STATE_DISABLED);
+            else lv_obj_add_state(obj, LV_STATE_DISABLED);
+          };
+          const bool heat = on && !std::isnan(id(heat_sp));
+          const bool cool = on && !std::isnan(id(cool_sp));
+          set(id(heat_down), heat);
+          set(id(heat_up), heat);
+          set(id(cool_down), cool);
+          set(id(cool_up), cool);
+          set(id(mode_off), on);
+          set(id(mode_heat), on);
+          set(id(mode_cool), on);
+          set(id(mode_auto), on);
+          auto mark = [](lv_obj_t *obj, bool checked) {
+            if (checked) lv_obj_add_state(obj, LV_STATE_CHECKED);
+            else lv_obj_clear_state(obj, LV_STATE_CHECKED);
+          };
+          mark(id(mode_off), mode == "off");
+          mark(id(mode_heat), mode == "heat");
+          mark(id(mode_cool), mode == "cool");
+          mark(id(mode_auto), mode == "heat_cool");
+
+  # Move one setpoint by `step` °F, inside the guardrails and the 5 °F gap,
+  # then send it once the taps stop.
+  - id: nudge
+    parameters:
+      which: int    # 0 heat, 1 cool
+      step: float
+    then:
+      - if:
+          condition:
+            lambda: return id(climate_editable).state;
+          then:
+            - lambda: |-
+                const float lo = id(guard_min).state, hi = id(guard_max).state;
+                const bool both = id(hvac_mode).state == "heat_cool";
+                float &sp = which == 0 ? id(heat_sp) : id(cool_sp);
+                if (std::isnan(sp)) return;
+                float v = std::min(std::max(sp + step, lo), hi);
+                if (both && which == 0) v = std::min(v, id(cool_sp) - 5.0f);
+                if (both && which == 1) v = std::max(v, id(heat_sp) + 5.0f);
+                if (v < lo || v > hi) return;
+                sp = v;
+            - script.execute: show_climate
+            - script.execute: send_setpoints
+
+  - id: send_setpoints
+    mode: restart
+    then:
+      - delay: 1500ms
+      - if:
+          condition:
+            lambda: return id(climate_editable).state;
+          then:
+            - if:
+                condition:
+                  lambda: return id(hvac_mode).state == "heat_cool";
+                then:
+                  - homeassistant.action:
+                      action: climate.set_temperature
+                      data:
+                        entity_id: climate.thermostat
+                        target_temp_low: !lambda return id(heat_sp);
+                        target_temp_high: !lambda return id(cool_sp);
+                else:
+                  - homeassistant.action:
+                      action: climate.set_temperature
+                      data:
+                        entity_id: climate.thermostat
+                        temperature: !lambda |-
+                          return id(hvac_mode).state == "heat" ? id(heat_sp) : id(cool_sp);
+      # Back to Home Assistant's view: what the ecobee accepted.
+      - delay: 3s
+      - script.execute: setpoints_from_ha
+
+  - id: set_mode
+    parameters:
+      mode: string
+    then:
+      - if:
+          condition:
+            lambda: return id(climate_editable).state && id(hvac_mode).state != mode;
+          then:
+            - homeassistant.action:
+                action: climate.set_hvac_mode
+                data:
+                  entity_id: climate.thermostat
+                  hvac_mode: !lambda return mode;
+
+  # A lamp's row: the switch follows its state, the row is disabled while
+  # the lamp is unavailable.
+  - id: show_lamp
+    parameters:
+      sw: lv_obj_t*
+      slider: lv_obj_t*
+      state: string
+    then:
+      - lambda: |-
+          if (state == "on") lv_obj_add_state(sw, LV_STATE_CHECKED);
+          else lv_obj_clear_state(sw, LV_STATE_CHECKED);
+          const bool ok = state == "on" || state == "off";
+          if (ok) { lv_obj_clear_state(sw, LV_STATE_DISABLED); lv_obj_clear_state(slider, LV_STATE_DISABLED); }
+          else { lv_obj_add_state(sw, LV_STATE_DISABLED); lv_obj_add_state(slider, LV_STATE_DISABLED); }
+
+binary_sensor:
+  # Setpoints and the mode can change: connected to Home Assistant, not
+  # hard-locked, guardrails known.
+  - platform: template
+    id: climate_editable
+    internal: true
+    lambda: |-
+      return api::global_api_server->is_connected()
+          && id(panel_lock).has_state() && id(panel_lock).state != "hard_locked"
+          && !std::isnan(id(guard_min).state) && !std::isnan(id(guard_max).state);
+    on_state: {script.execute: show_climate}
+
+# ------------------------------------------------------------------ screen
+# The look: a green terminal. Pixel fonts drawn at 1 bit per pixel (no
+# smoothing, so every pixel is hard-edged), square corners, a shell prompt
+# at the top of each page and a blinking cursor on the clock. Sizes come
+# from the device file, for its screen.
+
+font:
+  - file: "gfonts://VT323"
+    id: f_s
+    size: ${font_s}
+    bpp: 1
+  - file: "gfonts://VT323"
+    id: f_m
+    size: ${font_m}
+    bpp: 1
+  - file: "gfonts://VT323"
+    id: f_l
+    size: ${font_l}
+    bpp: 1
+  - file: "gfonts://VT323"
+    id: f_xl
+    size: ${font_xl}
+    bpp: 1
+  - file: "gfonts://Silkscreen"
+    id: f_nav
+    size: ${font_nav}
+    bpp: 1
+
+# Portrait: each page is one column (flex), sized from the device file's
+# substitutions and percentages, so the same pages fit the 2.8" (240x320)
+# and the 3.5" (320x480). The page bar is on the top layer at the bottom;
+# pages fill the height above it (body_h).
+lvgl:
+  displays: [cyd_display]
+  touchscreens: [cyd_touch]
+  bg_color: 0x000000
+  text_color: 0x33FF66
+  text_font: f_s
+  theme:
+    obj:
+      radius: 0
+      scrollbar_mode: "OFF"
+      scrollable: false
+    label:
+      text_color: 0x33FF66
+    button:
+      bg_color: 0x000000
+      bg_opa: COVER
+      border_color: 0x33FF66
+      border_width: 1
+      radius: 0
+      shadow_width: 0
+      text_color: 0x33FF66
+      pressed:
+        bg_color: 0x1A7A33
+      checked:
+        bg_color: 0x33FF66
+        text_color: 0x000000
+      disabled:
+        border_color: 0x1F3A26
+        text_color: 0x1F3A26
+    switch:
+      radius: 0
+      bg_color: 0x0A1F10
+      border_color: 0x33FF66
+      border_width: 1
+      indicator:
+        radius: 0
+        checked:
+          bg_color: 0x33FF66
+      knob:
+        radius: 0
+        bg_color: 0x000000
+        border_color: 0x33FF66
+        border_width: 1
+        pad_all: -2
+      disabled:
+        opa: 35%
+    slider:
+      radius: 0
+      bg_color: 0x0A1F10
+      border_color: 0x1A7A33
+      border_width: 1
+      indicator:
+        radius: 0
+        bg_color: 0x33FF66
+      knob:
+        radius: 0
+        bg_color: 0x33FF66
+        pad_all: 2
+      disabled:
+        opa: 35%
+
+
+  on_idle:
+    - timeout: 120s
+      then:
+        - lvgl.widget.show: wake_cover
+        - light.turn_on: {id: backlight, brightness: 15%}
+
+
+  top_layer:
+    widgets:
+      # The page bar.
+      - obj:
+          align: BOTTOM_MID
+          width: 100%
+          height: ${nav_h}
+          pad_all: 3
+          bg_color: 0x000000
+          border_color: 0x1A7A33
+          border_width: 1
+          border_side: TOP
+          layout:
+            type: flex
+            flex_flow: ROW
+            flex_align_main: SPACE_EVENLY
+            flex_align_cross: CENTER
+            pad_column: 3
+          widgets:
+            - button:
+                id: nav_status
+                flex_grow: 1
+                height: 100%
+                pad_all: 0
+                widgets: [{label: {text: STATUS, align: CENTER, text_font: f_nav}}]
+                on_click: {lvgl.page.show: status_page}
+            - button:
+                id: nav_climate
+                flex_grow: 1
+                height: 100%
+                pad_all: 0
+                widgets: [{label: {text: CLIMATE, align: CENTER, text_font: f_nav}}]
+                on_click: {lvgl.page.show: climate_page}
+            - button:
+                id: nav_lights
+                flex_grow: 1
+                height: 100%
+                pad_all: 0
+                widgets: [{label: {text: LIGHTS, align: CENTER, text_font: f_nav}}]
+                on_click: {lvgl.page.show: lights_page}
+            - button:
+                id: nav_shop
+                flex_grow: 1
+                height: 100%
+                pad_all: 0
+                widgets: [{label: {text: SHOP, align: CENTER, text_font: f_nav}}]
+                on_click: {lvgl.page.show: shop_page}
+      # SHOP's + ADD: a line to type in and the keyboard, over the whole
+      # screen. The keyboard's own symbols (backspace, OK, close) need a font
+      # that has them: LVGL's built-in Montserrat.
+      - obj:
+          id: shop_add
+          width: 100%
+          height: 100%
+          align: TOP_LEFT
+          pad_all: 0
+          bg_color: 0x000000
+          border_width: 0
+          hidden: true
+          scrollable: false
+          widgets:
+            - label: {x: 6, y: 6, text: "root@cyd:~$ ./shop --add", text_color: 0x1A7A33}
+            # Always-visible way out (the keyboard's own close key is easy to miss).
+            - button:
+                id: shop_close
+                align: TOP_RIGHT
+                x: -2
+                y: ${prompt_h}
+                width: ${close_w}
+                height: ${add_h}
+                pad_all: 0
+                widgets:
+                  - label: {align: CENTER, text: "CLOSE", text_font: f_nav}
+                on_click:
+                  - lvgl.textarea.update: {id: shop_text, text: ""}
+                  - lvgl.widget.hide: shop_add
+            - textarea:
+                id: shop_text
+                align: TOP_MID
+                y: ${text_y}
+                width: 96%
+                height: ${text_h}
+                scrollable: false
+                one_line: true
+                max_length: 60
+                placeholder_text: "what do we need?"
+                text_font: f_m
+                text_color: 0x33FF66
+                bg_color: 0x000000
+                border_color: 0x33FF66
+                border_width: 1
+                radius: 0
+                # The theme's own colors are dark-on-light: set every part.
+                textarea_placeholder:
+                  text_color: 0x1A7A33
+                cursor:
+                  border_color: 0x33FF66
+            - keyboard:
+                id: shop_keyboard
+                textarea: shop_text
+                mode: TEXT_LOWER
+                align: BOTTOM_MID
+                width: 100%
+                height: ${kb_h}
+                pad_all: 2
+                bg_color: 0x000000
+                items:
+                  text_font: montserrat_14
+                  bg_color: 0x000000
+                  border_color: 0x1A7A33
+                  border_width: 1
+                  radius: 0
+                  text_color: 0x33FF66
+                  pressed:
+                    bg_color: 0x1A7A33
+                  # The special keys (backspace, enter, ABC, close, OK) use
+                  # the theme's white "checked" style unless it's set here.
+                  checked:
+                    bg_color: 0x000000
+                    text_color: 0x33FF66
+                    border_color: 0x33FF66
+                # on_ready's own `text` is read from the keyboard, not the
+                # textarea (ESPHome 2026.9), so it's always empty: read
+                # shop_text directly.
+                on_ready:
+                  - if:
+                      condition:
+                        lambda: return lv_textarea_get_text(id(shop_text))[0] != '\0';
+                      then:
+                        - homeassistant.action:
+                            action: todo.add_item
+                            data:
+                              entity_id: todo.shopping_list
+                              item: !lambda return std::string(lv_textarea_get_text(id(shop_text)));
+                  - lvgl.textarea.update: {id: shop_text, text: ""}
+                  - lvgl.widget.hide: shop_add
+                on_cancel:
+                  - lvgl.textarea.update: {id: shop_text, text: ""}
+                  - lvgl.widget.hide: shop_add
+      # Over everything while the screen is dimmed: the first tap only wakes it.
+      - obj:
+          id: wake_cover
+          width: 100%
+          height: 100%
+          align: TOP_LEFT
+          bg_opa: TRANSP
+          border_width: 0
+          hidden: true
+          on_click:
+            - lvgl.widget.hide: wake_cover
+            - light.turn_on: {id: backlight, brightness: 100%}
+
+  pages:
+    # ---------------------------------------------------------- STATUS
+    - id: status_page
+      bg_color: 0x000000
+      on_load:
+        - lvgl.widget.update: {id: nav_status, state: {checked: true}}
+        - lvgl.widget.update: {id: [nav_climate, nav_lights, nav_shop], state: {checked: false}}
+      widgets:
+      - obj:
+          width: 100%
+          height: ${body_h}
+          align: TOP_MID
+          pad_all: 6
+          bg_opa: TRANSP
+          border_width: 0
+          layout:
+            type: flex
+            flex_flow: COLUMN
+            flex_align_cross: START
+            pad_row: ${gap}
+          widgets:
+            - label: {id: status_clock, text: "--:--", text_font: f_xl}
+            - obj:
+                width: 100%
+                height: SIZE_CONTENT
+                pad_all: 0
+                bg_opa: TRANSP
+                border_width: 0
+                layout:
+                  type: flex
+                  flex_flow: ROW
+                  flex_align_main: SPACE_BETWEEN
+                  flex_align_cross: CENTER
+                widgets:
+                  - label: {id: status_date, text: "", text_font: f_m}
+                  - label: {id: status_year, text: "", text_color: 0x1A7A33}
+            - label:
+                id: status_list
+                width: 100%
+                flex_grow: 1
+                pad_top: 4
+                border_color: 0x1A7A33
+                border_width: 1
+                border_side: TOP
+                long_mode: CLIP
+                text: "  (waiting for Home Assistant)"
+
+    # --------------------------------------------------------- CLIMATE
+    - id: climate_page
+      bg_color: 0x000000
+      on_load:
+        - lvgl.widget.update: {id: nav_climate, state: {checked: true}}
+        - lvgl.widget.update: {id: [nav_lights, nav_status, nav_shop], state: {checked: false}}
+      widgets:
+      - obj:
+          width: 100%
+          height: ${body_h}
+          align: TOP_MID
+          pad_all: 6
+          bg_opa: TRANSP
+          border_width: 0
+          layout:
+            type: flex
+            flex_flow: COLUMN
+            flex_align_cross: START
+            pad_row: ${gap}
+          widgets:
+            # Temperatures: inside (the ecobee), bedroom, outside.
+            - obj:
+                width: 100%
+                height: SIZE_CONTENT
+                pad_top: 2
+                pad_bottom: 2
+                bg_opa: TRANSP
+                border_color: 0x1A7A33
+                border_width: 1
+                border_side: [TOP, BOTTOM]
+                layout:
+                  type: flex
+                  flex_flow: ROW
+                  flex_align_main: SPACE_EVENLY
+                widgets:
+                  - obj:
+                      width: SIZE_CONTENT
+                      height: SIZE_CONTENT
+                      pad_all: 0
+                      bg_opa: TRANSP
+                      border_width: 0
+                      layout:
+                        type: flex
+                        flex_flow: COLUMN
+                        flex_align_cross: CENTER
+                      widgets:
+                        - label: {text: "IN", text_color: 0x1A7A33}
+                        - obj:
+                            width: SIZE_CONTENT
+                            height: SIZE_CONTENT
+                            pad_all: 0
+                            bg_opa: TRANSP
+                            border_width: 0
+                            layout: {type: flex, flex_flow: ROW, pad_column: 4}
+                            widgets:
+                              - label: {id: home_inside_temp, text: "--"}
+                              - label: {id: home_inside_hum, text: "", text_color: 0x1A7A33}
+                  - obj:
+                      width: SIZE_CONTENT
+                      height: SIZE_CONTENT
+                      pad_all: 0
+                      bg_opa: TRANSP
+                      border_width: 0
+                      layout:
+                        type: flex
+                        flex_flow: COLUMN
+                        flex_align_cross: CENTER
+                      widgets:
+                        - label: {text: "BED", text_color: 0x1A7A33}
+                        - obj:
+                            width: SIZE_CONTENT
+                            height: SIZE_CONTENT
+                            pad_all: 0
+                            bg_opa: TRANSP
+                            border_width: 0
+                            layout: {type: flex, flex_flow: ROW, pad_column: 4}
+                            widgets:
+                              - label: {id: home_bedroom_temp, text: "--"}
+                              - label: {id: home_bedroom_hum, text: "", text_color: 0x1A7A33}
+                  - obj:
+                      width: SIZE_CONTENT
+                      height: SIZE_CONTENT
+                      pad_all: 0
+                      bg_opa: TRANSP
+                      border_width: 0
+                      layout:
+                        type: flex
+                        flex_flow: COLUMN
+                        flex_align_cross: CENTER
+                      widgets:
+                        - label: {text: "OUT", text_color: 0x1A7A33}
+                        - obj:
+                            width: SIZE_CONTENT
+                            height: SIZE_CONTENT
+                            pad_all: 0
+                            bg_opa: TRANSP
+                            border_width: 0
+                            layout: {type: flex, flex_flow: ROW, pad_column: 4}
+                            widgets:
+                              - label: {id: home_outside_temp, text: "--"}
+                              - label: {id: home_outside_hum, text: "", text_color: 0x1A7A33}
+            - label: {text: "HEAT>", text_color: 0xFF9933, text_font: f_m}
+            - obj:
+                width: 100%
+                height: SIZE_CONTENT
+                pad_all: 0
+                bg_opa: TRANSP
+                border_width: 0
+                layout:
+                  type: flex
+                  flex_flow: ROW
+                  flex_align_main: SPACE_BETWEEN
+                  flex_align_cross: CENTER
+                widgets:
+                  - button:
+                      id: heat_down
+                      width: ${sp_btn_w}
+                      height: ${sp_btn_h}
+                      widgets: [{label: {text: "[-]", align: CENTER, text_font: f_m}}]
+                      on_click: {script.execute: {id: nudge, which: 0, step: -1.0}}
+                  - label: {id: heat_value, flex_grow: 1, text: "--", text_align: CENTER, text_font: f_l, text_color: 0xFF9933}
+                  - button:
+                      id: heat_up
+                      width: ${sp_btn_w}
+                      height: ${sp_btn_h}
+                      widgets: [{label: {text: "[+]", align: CENTER, text_font: f_m}}]
+                      on_click: {script.execute: {id: nudge, which: 0, step: 1.0}}
+            - label: {text: "COOL>", text_color: 0x33CCFF, text_font: f_m}
+            - obj:
+                width: 100%
+                height: SIZE_CONTENT
+                pad_all: 0
+                bg_opa: TRANSP
+                border_width: 0
+                layout:
+                  type: flex
+                  flex_flow: ROW
+                  flex_align_main: SPACE_BETWEEN
+                  flex_align_cross: CENTER
+                widgets:
+                  - button:
+                      id: cool_down
+                      width: ${sp_btn_w}
+                      height: ${sp_btn_h}
+                      widgets: [{label: {text: "[-]", align: CENTER, text_font: f_m}}]
+                      on_click: {script.execute: {id: nudge, which: 1, step: -1.0}}
+                  - label: {id: cool_value, flex_grow: 1, text: "--", text_align: CENTER, text_font: f_l, text_color: 0x33CCFF}
+                  - button:
+                      id: cool_up
+                      width: ${sp_btn_w}
+                      height: ${sp_btn_h}
+                      widgets: [{label: {text: "[+]", align: CENTER, text_font: f_m}}]
+                      on_click: {script.execute: {id: nudge, which: 1, step: 1.0}}
+            - label: {id: climate_note, width: 100%, text: "", text_color: 0x1A7A33}
+            - obj:
+                width: 100%
+                height: SIZE_CONTENT
+                pad_all: 0
+                bg_opa: TRANSP
+                border_width: 0
+                layout:
+                  type: flex
+                  flex_flow: ROW
+                  flex_align_main: SPACE_EVENLY
+                  flex_align_cross: CENTER
+                widgets:
+                  - button:
+                      id: mode_off
+                      flex_grow: 1
+                      height: ${mode_h}
+                      pad_all: 0
+                      widgets: [{label: {text: "OFF", align: CENTER, text_font: f_nav}}]
+                      on_click: {script.execute: {id: set_mode, mode: "off"}}
+                  - button:
+                      id: mode_heat
+                      flex_grow: 1
+                      height: ${mode_h}
+                      pad_all: 0
+                      widgets: [{label: {text: "HEAT", align: CENTER, text_font: f_nav}}]
+                      on_click: {script.execute: {id: set_mode, mode: "heat"}}
+                  - button:
+                      id: mode_cool
+                      flex_grow: 1
+                      height: ${mode_h}
+                      pad_all: 0
+                      widgets: [{label: {text: "COOL", align: CENTER, text_font: f_nav}}]
+                      on_click: {script.execute: {id: set_mode, mode: "cool"}}
+                  - button:
+                      id: mode_auto
+                      flex_grow: 1
+                      height: ${mode_h}
+                      pad_all: 0
+                      widgets: [{label: {text: "AUTO", align: CENTER, text_font: f_nav}}]
+                      on_click: {script.execute: {id: set_mode, mode: "heat_cool"}}
+
+    # ---------------------------------------------------------- LIGHTS
+    - id: lights_page
+      bg_color: 0x000000
+      on_load:
+        - lvgl.widget.update: {id: nav_lights, state: {checked: true}}
+        - lvgl.widget.update: {id: [nav_climate, nav_status, nav_shop], state: {checked: false}}
+      widgets:
+      - obj:
+          width: 100%
+          height: ${body_h}
+          align: TOP_MID
+          pad_all: 6
+          bg_opa: TRANSP
+          border_width: 0
+          layout:
+            type: flex
+            flex_flow: COLUMN
+            flex_align_cross: START
+            pad_row: ${gap}
+          widgets:
+            - label: {text: "root@cyd:~$ ./lights", text_color: 0x1A7A33}
+            - obj:
+                width: 100%
+                height: SIZE_CONTENT
+                pad_all: 0
+                bg_opa: TRANSP
+                border_width: 0
+                layout:
+                  type: flex
+                  flex_flow: ROW
+                  flex_align_main: SPACE_BETWEEN
+                  flex_align_cross: CENTER
+                widgets:
+                  - label: {text: "LAMP_01", text_font: f_m, flex_grow: 1, long_mode: DOT}
+                  - switch:
+                      id: lamp1_switch
+                      width: ${switch_w}
+                      height: ${switch_h}
+                      on_click:
+                        - homeassistant.action:
+                            action: light.toggle
+                            data: {entity_id: light.lamp}
+            - slider:
+                id: lamp1_slider
+                width: 100%
+                height: ${slider_h}
+                min_value: 1
+                max_value: 100
+                on_release:
+                  - homeassistant.action:
+                      action: light.turn_on
+                      data:
+                        entity_id: light.lamp
+                        brightness_pct: !lambda return (int) x;
+            - obj:
+                width: 100%
+                height: SIZE_CONTENT
+                pad_all: 0
+                bg_opa: TRANSP
+                border_width: 0
+                layout:
+                  type: flex
+                  flex_flow: ROW
+                  flex_align_main: SPACE_BETWEEN
+                  flex_align_cross: CENTER
+                widgets:
+                  - label: {text: "LAMP_02 // BED", text_font: f_m, flex_grow: 1, long_mode: DOT}
+                  - switch:
+                      id: lamp2_switch
+                      width: ${switch_w}
+                      height: ${switch_h}
+                      on_click:
+                        - homeassistant.action:
+                            action: light.toggle
+                            data: {entity_id: light.lamp2}
+            - slider:
+                id: lamp2_slider
+                width: 100%
+                height: ${slider_h}
+                min_value: 1
+                max_value: 100
+                on_release:
+                  - homeassistant.action:
+                      action: light.turn_on
+                      data:
+                        entity_id: light.lamp2
+                        brightness_pct: !lambda return (int) x;
+            - obj:
+                width: 100%
+                height: SIZE_CONTENT
+                pad_all: 0
+                bg_opa: TRANSP
+                border_width: 0
+                layout:
+                  type: flex
+                  flex_flow: ROW
+                  flex_align_main: SPACE_BETWEEN
+                  flex_align_cross: CENTER
+                widgets:
+                  - label: {text: "LAMP_03", text_font: f_m, flex_grow: 1, long_mode: DOT}
+                  - switch:
+                      id: lamp3_switch
+                      width: ${switch_w}
+                      height: ${switch_h}
+                      on_click:
+                        - homeassistant.action:
+                            action: light.toggle
+                            data: {entity_id: light.living_room_lamp3}
+            - slider:
+                id: lamp3_slider
+                width: 100%
+                height: ${slider_h}
+                min_value: 1
+                max_value: 100
+                on_release:
+                  - homeassistant.action:
+                      action: light.turn_on
+                      data:
+                        entity_id: light.living_room_lamp3
+                        brightness_pct: !lambda return (int) x;
+
+    # ------------------------------------------------------------ SHOP
+    - id: shop_page
+      bg_color: 0x000000
+      on_load:
+        - lvgl.widget.update: {id: nav_shop, state: {checked: true}}
+        - lvgl.widget.update: {id: [nav_status, nav_climate, nav_lights], state: {checked: false}}
+      widgets:
+      - obj:
+          width: 100%
+          height: ${body_h}
+          align: TOP_MID
+          pad_all: 6
+          bg_opa: TRANSP
+          border_width: 0
+          layout:
+            type: flex
+            flex_flow: COLUMN
+            flex_align_cross: START
+            pad_row: ${gap}
+          widgets:
+            - label: {text: "root@cyd:~$ ./shop", text_color: 0x1A7A33}
+            - obj:
+                width: 100%
+                height: SIZE_CONTENT
+                pad_all: 0
+                bg_opa: TRANSP
+                border_width: 0
+                layout:
+                  type: flex
+                  flex_flow: ROW
+                  flex_align_main: SPACE_BETWEEN
+                  flex_align_cross: CENTER
+                widgets:
+                  - label: {id: shop_head, flex_grow: 1, text: "...", text_font: f_m}
+                  - button:
+                      width: ${add_w}
+                      height: ${add_h}
+                      pad_all: 0
+                      widgets: [{label: {text: "+ ADD", align: CENTER, text_font: f_nav}}]
+                      on_click:
+                        - lvgl.widget.show: shop_add
+                        - lambda: lv_obj_scroll_to(lv_layer_top(), 0, 0, LV_ANIM_OFF);
+            # Tap an item when it's in the cart: it's checked off in HA (and on
+            # the ha-shopping page) and leaves this list.
+            - obj:
+                width: 100%
+                flex_grow: 1
+                pad_all: 0
+                bg_opa: TRANSP
+                border_width: 0
+                scrollable: true
+                scrollbar_mode: AUTO
+                layout:
+                  type: flex
+                  flex_flow: COLUMN
+                  pad_row: 3
+                widgets:
+                  - button:
+                      id: shop_row_0
+                      width: 100%
+                      height: ${row_h}
+                      pad_all: 0
+                      pad_left: 6
+                      hidden: true
+                      layout:
+                        type: flex
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                        pad_column: 8
+                      widgets:
+                        - label: {text: "[ ]", text_font: f_m}
+                        - label: {id: shop_lbl_0, flex_grow: 1, long_mode: DOT, text: "", text_font: f_m}
+                      on_click:
+                        - homeassistant.action:
+                            action: todo.update_item
+                            data:
+                              entity_id: todo.shopping_list
+                              item: !lambda return std::string(lv_label_get_text(id(shop_lbl_0)));
+                              status: completed
+                        - lvgl.widget.hide: shop_row_0
+                  - button:
+                      id: shop_row_1
+                      width: 100%
+                      height: ${row_h}
+                      pad_all: 0
+                      pad_left: 6
+                      hidden: true
+                      layout:
+                        type: flex
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                        pad_column: 8
+                      widgets:
+                        - label: {text: "[ ]", text_font: f_m}
+                        - label: {id: shop_lbl_1, flex_grow: 1, long_mode: DOT, text: "", text_font: f_m}
+                      on_click:
+                        - homeassistant.action:
+                            action: todo.update_item
+                            data:
+                              entity_id: todo.shopping_list
+                              item: !lambda return std::string(lv_label_get_text(id(shop_lbl_1)));
+                              status: completed
+                        - lvgl.widget.hide: shop_row_1
+                  - button:
+                      id: shop_row_2
+                      width: 100%
+                      height: ${row_h}
+                      pad_all: 0
+                      pad_left: 6
+                      hidden: true
+                      layout:
+                        type: flex
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                        pad_column: 8
+                      widgets:
+                        - label: {text: "[ ]", text_font: f_m}
+                        - label: {id: shop_lbl_2, flex_grow: 1, long_mode: DOT, text: "", text_font: f_m}
+                      on_click:
+                        - homeassistant.action:
+                            action: todo.update_item
+                            data:
+                              entity_id: todo.shopping_list
+                              item: !lambda return std::string(lv_label_get_text(id(shop_lbl_2)));
+                              status: completed
+                        - lvgl.widget.hide: shop_row_2
+                  - button:
+                      id: shop_row_3
+                      width: 100%
+                      height: ${row_h}
+                      pad_all: 0
+                      pad_left: 6
+                      hidden: true
+                      layout:
+                        type: flex
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                        pad_column: 8
+                      widgets:
+                        - label: {text: "[ ]", text_font: f_m}
+                        - label: {id: shop_lbl_3, flex_grow: 1, long_mode: DOT, text: "", text_font: f_m}
+                      on_click:
+                        - homeassistant.action:
+                            action: todo.update_item
+                            data:
+                              entity_id: todo.shopping_list
+                              item: !lambda return std::string(lv_label_get_text(id(shop_lbl_3)));
+                              status: completed
+                        - lvgl.widget.hide: shop_row_3
+                  - button:
+                      id: shop_row_4
+                      width: 100%
+                      height: ${row_h}
+                      pad_all: 0
+                      pad_left: 6
+                      hidden: true
+                      layout:
+                        type: flex
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                        pad_column: 8
+                      widgets:
+                        - label: {text: "[ ]", text_font: f_m}
+                        - label: {id: shop_lbl_4, flex_grow: 1, long_mode: DOT, text: "", text_font: f_m}
+                      on_click:
+                        - homeassistant.action:
+                            action: todo.update_item
+                            data:
+                              entity_id: todo.shopping_list
+                              item: !lambda return std::string(lv_label_get_text(id(shop_lbl_4)));
+                              status: completed
+                        - lvgl.widget.hide: shop_row_4
+                  - button:
+                      id: shop_row_5
+                      width: 100%
+                      height: ${row_h}
+                      pad_all: 0
+                      pad_left: 6
+                      hidden: true
+                      layout:
+                        type: flex
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                        pad_column: 8
+                      widgets:
+                        - label: {text: "[ ]", text_font: f_m}
+                        - label: {id: shop_lbl_5, flex_grow: 1, long_mode: DOT, text: "", text_font: f_m}
+                      on_click:
+                        - homeassistant.action:
+                            action: todo.update_item
+                            data:
+                              entity_id: todo.shopping_list
+                              item: !lambda return std::string(lv_label_get_text(id(shop_lbl_5)));
+                              status: completed
+                        - lvgl.widget.hide: shop_row_5
+                  - button:
+                      id: shop_row_6
+                      width: 100%
+                      height: ${row_h}
+                      pad_all: 0
+                      pad_left: 6
+                      hidden: true
+                      layout:
+                        type: flex
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                        pad_column: 8
+                      widgets:
+                        - label: {text: "[ ]", text_font: f_m}
+                        - label: {id: shop_lbl_6, flex_grow: 1, long_mode: DOT, text: "", text_font: f_m}
+                      on_click:
+                        - homeassistant.action:
+                            action: todo.update_item
+                            data:
+                              entity_id: todo.shopping_list
+                              item: !lambda return std::string(lv_label_get_text(id(shop_lbl_6)));
+                              status: completed
+                        - lvgl.widget.hide: shop_row_6
+                  - button:
+                      id: shop_row_7
+                      width: 100%
+                      height: ${row_h}
+                      pad_all: 0
+                      pad_left: 6
+                      hidden: true
+                      layout:
+                        type: flex
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                        pad_column: 8
+                      widgets:
+                        - label: {text: "[ ]", text_font: f_m}
+                        - label: {id: shop_lbl_7, flex_grow: 1, long_mode: DOT, text: "", text_font: f_m}
+                      on_click:
+                        - homeassistant.action:
+                            action: todo.update_item
+                            data:
+                              entity_id: todo.shopping_list
+                              item: !lambda return std::string(lv_label_get_text(id(shop_lbl_7)));
+                              status: completed
+                        - lvgl.widget.hide: shop_row_7
+                  - button:
+                      id: shop_row_8
+                      width: 100%
+                      height: ${row_h}
+                      pad_all: 0
+                      pad_left: 6
+                      hidden: true
+                      layout:
+                        type: flex
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                        pad_column: 8
+                      widgets:
+                        - label: {text: "[ ]", text_font: f_m}
+                        - label: {id: shop_lbl_8, flex_grow: 1, long_mode: DOT, text: "", text_font: f_m}
+                      on_click:
+                        - homeassistant.action:
+                            action: todo.update_item
+                            data:
+                              entity_id: todo.shopping_list
+                              item: !lambda return std::string(lv_label_get_text(id(shop_lbl_8)));
+                              status: completed
+                        - lvgl.widget.hide: shop_row_8
+                  - button:
+                      id: shop_row_9
+                      width: 100%
+                      height: ${row_h}
+                      pad_all: 0
+                      pad_left: 6
+                      hidden: true
+                      layout:
+                        type: flex
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                        pad_column: 8
+                      widgets:
+                        - label: {text: "[ ]", text_font: f_m}
+                        - label: {id: shop_lbl_9, flex_grow: 1, long_mode: DOT, text: "", text_font: f_m}
+                      on_click:
+                        - homeassistant.action:
+                            action: todo.update_item
+                            data:
+                              entity_id: todo.shopping_list
+                              item: !lambda return std::string(lv_label_get_text(id(shop_lbl_9)));
+                              status: completed
+                        - lvgl.widget.hide: shop_row_9
+
+interval:
+  # The clock, with a blinking cursor.
+  - interval: 1s
+    then:
+      - if:
+          condition: {lambda: "return id(ha_time).now().is_valid();"}
+          then:
+            - lambda: id(cursor_on) = !id(cursor_on);
+            - lvgl.label.update:
+                id: status_clock
+                text: !lambda |-
+                  return id(ha_time).now().strftime("%H:%M") + (id(cursor_on) ? "_" : " ");
+            - lvgl.label.update:
+                id: status_date
+                text: !lambda return id(ha_time).now().strftime("%a %b %d");
+            - lvgl.label.update:
+                id: status_year
+                text: !lambda return id(ha_time).now().strftime("%Y-%m-%d");

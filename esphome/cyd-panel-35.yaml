@@ -1,0 +1,150 @@
+# The 3.5" CYD panel: LCDwiki's E32R35T, sold as Hosyond ("3.5inch ESP32-32E
+# Display": ESP32-D0WD-V3, 4 MB flash, no PSRAM; 320x480 ST7796U, XPT2046
+# resistive touch), standing tall. Everything but the board is
+# cyd-common.yaml. Pins from http://www.lcdwiki.com/3.5inch_ESP32-32E_Display:
+# the screen and the touch share one SPI bus; the LCD's reset is the ESP32's.
+substitutions:
+  # Sizes for a 320x480 screen (cyd-common.yaml).
+  font_s: "24"
+  font_m: "30"
+  font_l: "56"
+  font_xl: "96"
+  font_nav: "16"
+  nav_h: "44"
+  body_h: "436"
+  gap: "8"
+  status_chars: "30"
+  sp_btn_w: "72"
+  sp_btn_h: "56"
+  mode_h: "42"
+  switch_w: "72"
+  switch_h: "34"
+  slider_h: "14"
+  row_h: "40"
+  add_w: "90"
+  add_h: "36"
+  close_w: "90"
+  prompt_h: "2"
+  text_y: "44"
+  text_h: "44"
+  kb_h: "300"
+
+packages:
+  common: !include cyd-common.yaml
+
+esphome:
+  name: cyd-panel-35
+  friendly_name: CYD panel 3.5
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret cyd35_api_key
+
+ota:
+  - platform: esphome
+    password: !secret cyd35_ota_password
+
+# ---------------------------------------------------------------- hardware
+
+spi:
+  - id: display_spi
+    clk_pin: GPIO14
+    mosi_pin: GPIO13
+    miso_pin:
+      number: GPIO12
+      ignore_strapping_warning: true
+
+display:
+  - platform: mipi_spi
+    id: cyd_display
+    model: ST7796
+    spi_id: display_spi
+    cs_pin:
+      number: GPIO15
+      ignore_strapping_warning: true
+    dc_pin:
+      number: GPIO2
+      ignore_strapping_warning: true
+    data_rate: 40MHz
+    # LCDwiki's power and gamma settings for this IPS panel (their
+    # ST7796_Init.txt), after ESPHome's generic ST7796 setup: unlock, power
+    # control 1-3, VCOM, timing, positive and negative gamma, lock.
+    init_sequence:
+      - [0xF0, 0xC3]
+      - [0xF0, 0x96]
+      - [0xC0, 0x80, 0x45]
+      - [0xC1, 0x13]
+      - [0xC2, 0xA7]
+      - [0xC5, 0x20]
+      - [0xE8, 0x40, 0x8A, 0x00, 0x00, 0x29, 0x19, 0xA5, 0x33]
+      - [0xE0, 0xD0, 0x08, 0x0F, 0x06, 0x06, 0x33, 0x30, 0x33, 0x47, 0x17, 0x13, 0x13, 0x2B, 0x31]
+      - [0xE1, 0xD0, 0x0A, 0x11, 0x0B, 0x09, 0x07, 0x2F, 0x33, 0x47, 0x38, 0x15, 0x16, 0x2C, 0x32]
+      - [0xF0, 0x3C]
+      - [0xF0, 0x69]
+    auto_clear_enabled: false
+    update_interval: never
+
+touchscreen:
+  - platform: xpt2046
+    id: cyd_touch
+    spi_id: display_spi
+    cs_pin: GPIO33
+    # Polled, like the 2.8": GPIO36 (IRQ) is input-only with no pull-up.
+    update_interval: 50ms
+    # Lighter than the 2.8": its bottom-left corner read only 400-490.
+    threshold: 250
+    calibration:
+      # From corner presses near the edges, standing tall (2026-12-01).
+      x_min: 330
+      x_max: 3790
+      y_min: 300
+      y_max: 3910
+    # Raw y grows upward on this panel (a tap on the page bar read y 400-500).
+    transform:
+      mirror_y: true
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO27
+  # The RGB LED (common anode, active low): kept off.
+  - platform: gpio
+    id: led_red
+    pin: {number: GPIO22, inverted: true}
+  - platform: gpio
+    id: led_green
+    pin: {number: GPIO16, inverted: true}
+  - platform: gpio
+    id: led_blue
+    pin: {number: GPIO17, inverted: true}
+
+switch:
+  # The speaker amplifier (enabled low): held off, so it can't hiss.
+  - platform: gpio
+    id: audio_enable
+    pin: {number: GPIO4, inverted: true}
+    restore_mode: ALWAYS_OFF
+    internal: true
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: Backlight
+    output: backlight_pwm
+    restore_mode: ALWAYS_ON
+    default_transition_length: 250ms
+
+lvgl:
+  # No PSRAM: draw in strips, not a whole 300 KB frame.
+  buffer_size: 12%
