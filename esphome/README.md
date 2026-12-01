@@ -57,12 +57,12 @@ link by reading (HA's Bluetooth panel, the proxy's logs, `bluetoothctl`).
 ## The CYD panels
 
 Two ESP32 touch screens with the same four pages for Home Assistant: the
-2.8" lying sideways (landscape), the 3.5" standing tall (portrait).
+both lying sideways (landscape).
 
 | File | Board | Screen | Name |
 | --- | --- | --- | --- |
 | `cyd-panel.yaml` | ESP32-2432S028R "Cheap Yellow Display" | 2.8" 240x320 ILI9341 | `cyd-panel` |
-| `cyd-panel-35.yaml` | LCDwiki E32R35T (sold as Hosyond), ESP32-32E | 3.5" 320x480 ST7796U | `cyd-panel-35` |
+| `cyd-panel-35.yaml` | LCDwiki E32R35T (sold as Hosyond), ESP32-32E | 3.5" 480x320 ST7796U | `cyd-panel-35` |
 
 Both: XPT2046 resistive touch, no PSRAM, a CH340 for USB.
 `cyd-panel.yaml` is self-contained, its pages laid out in pixels for
@@ -70,8 +70,10 @@ Both: XPT2046 resistive touch, no PSRAM, a CH340 for USB.
 holds only its board (pins, screen, touch, name, keys, and substitutions for
 font sizes and row and button heights) and includes `cyd-common.yaml`:
 Home Assistant's sensors, the scripts, the fonts and the pages, each page
-one flex column sized from those substitutions and percentages. The two
-copies of the pages are separate: a change to one isn't on the other. A green terminal look: VT323 and
+one flex column sized from those substitutions and percentages, so they
+fit the screen either way round (CLIMATE's HEAT and COOL stack when tall,
+sit side by side when wide: `sp_col_w`). The two copies of the pages are
+separate: a change to one isn't on the other. A green terminal look: VT323 and
 Silkscreen pixel fonts at 1 bit per pixel, square corners. Four pages, from
 the bar at the bottom:
 
@@ -125,8 +127,9 @@ at 460800 baud broke off; 115200 worked.
 - **3.5"**: ESPHome's generic `ST7796`, then LCDwiki's power and gamma
   settings for this IPS panel (their `ST7796_Init.txt`) as
   `init_sequence`. The screen and touch share one SPI bus (GPIO12-14). A
-  whole 320x480 frame is 300 KB with no PSRAM, so LVGL draws in strips
-  (`buffer_size: 12%`). The speaker amplifier (GPIO4) is held off and the
+  whole 480x320 frame is 300 KB with no PSRAM, so LVGL draws in strips
+  (`buffer_size: 12%`). LVGL rotates it sideways (`rotation: 90`; it stood
+  tall for its first afternoon). The speaker amplifier (GPIO4) is held off and the
   RGB LED kept dark.
 
 ### Touch
@@ -136,7 +139,8 @@ calibrated from corner presses near the edges:
 
 - **2.8"** (2026-11-20): in the panel's native portrait frame (LVGL
   rotates touches with the screen), `mirror_x`, because the panel mirrors x.
-- **3.5"** (2026-12-01): `mirror_y`, because its raw y grows upward;
+- **3.5"** (2026-12-01): in the native tall frame too (LVGL rotates
+  touches with the screen), `mirror_y`, because its raw y grows upward;
   threshold 250, as its corners read as low as 400. To check a panel's
   touch, log `touch.x`/`touch.y` from `on_touch` and tap the page bar: a
   flipped axis lands taps on the wrong edge.

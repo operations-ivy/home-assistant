@@ -1,6 +1,6 @@
 # The portrait CYD panel's pages and everything but the board, sized from
 # the including file's substitutions. Included by cyd-panel-35.yaml (the
-# 3.5" E32R35T, standing tall). The 2.8" (cyd-panel.yaml) stays landscape
+# 3.5" E32R35T, now lying sideways; the pages fit either way round). The 2.8" (cyd-panel.yaml) stays landscape
 # and self-contained (the user, 2026-12-01): a change to a page here isn't
 # on it, and the reverse.
 #
@@ -868,7 +868,8 @@ lvgl:
                             widgets:
                               - label: {id: home_outside_temp, text: "--"}
                               - label: {id: home_outside_hum, text: "", text_color: 0x1A7A33}
-            - label: {text: "HEAT>", text_color: 0xFF9933, text_font: f_m}
+            # HEAT and COOL: stacked on a tall screen, side by side on a wide
+            # one (sp_col_w: 100% or 49%).
             - obj:
                 width: 100%
                 height: SIZE_CONTENT
@@ -877,49 +878,78 @@ lvgl:
                 border_width: 0
                 layout:
                   type: flex
-                  flex_flow: ROW
+                  flex_flow: ROW_WRAP
                   flex_align_main: SPACE_BETWEEN
-                  flex_align_cross: CENTER
+                  pad_row: ${gap}
                 widgets:
-                  - button:
-                      id: heat_down
-                      width: ${sp_btn_w}
-                      height: ${sp_btn_h}
-                      widgets: [{label: {text: "[-]", align: CENTER, text_font: f_m}}]
-                      on_click: {script.execute: {id: nudge, which: 0, step: -1.0}}
-                  - label: {id: heat_value, flex_grow: 1, text: "--", text_align: CENTER, text_font: f_l, text_color: 0xFF9933}
-                  - button:
-                      id: heat_up
-                      width: ${sp_btn_w}
-                      height: ${sp_btn_h}
-                      widgets: [{label: {text: "[+]", align: CENTER, text_font: f_m}}]
-                      on_click: {script.execute: {id: nudge, which: 0, step: 1.0}}
-            - label: {text: "COOL>", text_color: 0x33CCFF, text_font: f_m}
-            - obj:
-                width: 100%
-                height: SIZE_CONTENT
-                pad_all: 0
-                bg_opa: TRANSP
-                border_width: 0
-                layout:
-                  type: flex
-                  flex_flow: ROW
-                  flex_align_main: SPACE_BETWEEN
-                  flex_align_cross: CENTER
-                widgets:
-                  - button:
-                      id: cool_down
-                      width: ${sp_btn_w}
-                      height: ${sp_btn_h}
-                      widgets: [{label: {text: "[-]", align: CENTER, text_font: f_m}}]
-                      on_click: {script.execute: {id: nudge, which: 1, step: -1.0}}
-                  - label: {id: cool_value, flex_grow: 1, text: "--", text_align: CENTER, text_font: f_l, text_color: 0x33CCFF}
-                  - button:
-                      id: cool_up
-                      width: ${sp_btn_w}
-                      height: ${sp_btn_h}
-                      widgets: [{label: {text: "[+]", align: CENTER, text_font: f_m}}]
-                      on_click: {script.execute: {id: nudge, which: 1, step: 1.0}}
+                  - obj:
+                      width: ${sp_col_w}
+                      height: SIZE_CONTENT
+                      pad_all: 0
+                      bg_opa: TRANSP
+                      border_width: 0
+                      layout: {type: flex, flex_flow: COLUMN, pad_row: 2}
+                      widgets:
+                        - label: {text: "HEAT>", text_color: 0xFF9933, text_font: f_m}
+                        - obj:
+                            width: 100%
+                            height: SIZE_CONTENT
+                            pad_all: 0
+                            bg_opa: TRANSP
+                            border_width: 0
+                            layout:
+                              type: flex
+                              flex_flow: ROW
+                              flex_align_main: SPACE_BETWEEN
+                              flex_align_cross: CENTER
+                            widgets:
+                              - button:
+                                  id: heat_down
+                                  width: ${sp_btn_w}
+                                  height: ${sp_btn_h}
+                                  widgets: [{label: {text: "[-]", align: CENTER, text_font: f_m}}]
+                                  on_click: {script.execute: {id: nudge, which: 0, step: -1.0}}
+                              - label: {id: heat_value, flex_grow: 1, text: "--", text_align: CENTER, text_font: f_l, text_color: 0xFF9933}
+                              - button:
+                                  id: heat_up
+                                  width: ${sp_btn_w}
+                                  height: ${sp_btn_h}
+                                  widgets: [{label: {text: "[+]", align: CENTER, text_font: f_m}}]
+                                  on_click: {script.execute: {id: nudge, which: 0, step: 1.0}}
+                  - obj:
+                      width: ${sp_col_w}
+                      height: SIZE_CONTENT
+                      pad_all: 0
+                      bg_opa: TRANSP
+                      border_width: 0
+                      layout: {type: flex, flex_flow: COLUMN, pad_row: 2}
+                      widgets:
+                        - label: {text: "COOL>", text_color: 0x33CCFF, text_font: f_m}
+                        - obj:
+                            width: 100%
+                            height: SIZE_CONTENT
+                            pad_all: 0
+                            bg_opa: TRANSP
+                            border_width: 0
+                            layout:
+                              type: flex
+                              flex_flow: ROW
+                              flex_align_main: SPACE_BETWEEN
+                              flex_align_cross: CENTER
+                            widgets:
+                              - button:
+                                  id: cool_down
+                                  width: ${sp_btn_w}
+                                  height: ${sp_btn_h}
+                                  widgets: [{label: {text: "[-]", align: CENTER, text_font: f_m}}]
+                                  on_click: {script.execute: {id: nudge, which: 1, step: -1.0}}
+                              - label: {id: cool_value, flex_grow: 1, text: "--", text_align: CENTER, text_font: f_l, text_color: 0x33CCFF}
+                              - button:
+                                  id: cool_up
+                                  width: ${sp_btn_w}
+                                  height: ${sp_btn_h}
+                                  widgets: [{label: {text: "[+]", align: CENTER, text_font: f_m}}]
+                                  on_click: {script.execute: {id: nudge, which: 1, step: 1.0}}
             - label: {id: climate_note, width: 100%, text: "", text_color: 0x1A7A33}
             - obj:
                 width: 100%
