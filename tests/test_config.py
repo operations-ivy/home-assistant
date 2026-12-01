@@ -505,5 +505,26 @@ class LampWatchdog(unittest.TestCase):
                     self.assertIn(stamp, limit)
 
 
+class BedroomButton(unittest.TestCase):
+    """The Atom Lite's button toggles the bedroom lamp (2026-12-01)."""
+
+    def setUp(self):
+        self.pkg = yaml.load(configmap()["bedroom.yaml"], Loader=_Loader)
+        (self.auto,) = self.pkg["automation"]
+
+    def test_only_a_press_triggers_it(self):
+        # From off to on only: the button coming back from unavailable (the proxy
+        # rebooting) must never toggle the bedroom lamp by itself.
+        (trigger,) = self.auto["triggers"]
+        press = {"trigger": "state", "entity_id": "binary_sensor.lamp_proxy_button",
+                 "from": "off", "to": "on"}
+        self.assertEqual(trigger, press)
+
+    def test_it_toggles_the_bedroom_lamp_and_nothing_else(self):
+        toggle = {"action": "light.toggle", "target": {"entity_id": "light.lamp2"}}
+        self.assertEqual(self.auto["actions"], [toggle])
+        self.assertEqual(set(self.pkg), {"automation"})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,21 @@
+# The bedroom lamp's button: one press of the Atom Lite's front button
+# (lamp-proxy, beside the bedroom lamp: esphome/lamp-proxy.yaml) toggles
+# light.lamp2 (the user, 2026-12-01).
+#
+# Only a press counts: the button going from off to on. The button coming
+# back from unavailable (the proxy rebooting or reconnecting) never toggles
+# the lamp, so a power blip can't switch the bedroom lamp on by itself.
+automation:
+  - id: bedroom_lamp_button
+    alias: Bedroom lamp button
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.lamp_proxy_button
+        from: "off"
+        to: "on"
+    actions:
+      - action: light.toggle
+        target:
+          entity_id: light.lamp2

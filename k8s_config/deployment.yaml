@@ -107,6 +107,8 @@ spec:
             path: lamp.yaml
           - key: shopping.yaml
             path: shopping.yaml
+          - key: bedroom.yaml
+            path: bedroom.yaml
       - name: bin
         configMap:
           name: home-assistant-config
