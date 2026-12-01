@@ -1,20 +1,22 @@
 # The 3.5" CYD panel: LCDwiki's E32R35T, sold as Hosyond ("3.5inch ESP32-32E
 # Display": ESP32-D0WD-V3, 4 MB flash, no PSRAM; 320x480 ST7796U, XPT2046
-# resistive touch), standing tall. Everything but the board is
+# resistive touch), lying sideways (480x320). Everything but the board is
 # cyd-common.yaml. Pins from http://www.lcdwiki.com/3.5inch_ESP32-32E_Display:
 # the screen and the touch share one SPI bus; the LCD's reset is the ESP32's.
 substitutions:
-  # Sizes for a 320x480 screen (cyd-common.yaml).
+  # Sizes for a 480x320 screen, sideways (cyd-common.yaml).
   font_s: "24"
   font_m: "30"
   font_l: "56"
   font_xl: "96"
   font_nav: "16"
   nav_h: "44"
-  body_h: "436"
+  body_h: "276"
   gap: "8"
-  status_chars: "30"
-  sp_btn_w: "72"
+  status_chars: "40"
+  sp_btn_w: "64"
+  # HEAT and COOL side by side.
+  sp_col_w: "49%"
   sp_btn_h: "56"
   mode_h: "42"
   switch_w: "72"
@@ -27,7 +29,7 @@ substitutions:
   prompt_h: "2"
   text_y: "44"
   text_h: "44"
-  kb_h: "300"
+  kb_h: "220"
 
 packages:
   common: !include cyd-common.yaml
@@ -146,5 +148,8 @@ light:
     default_transition_length: 250ms
 
 lvgl:
+  # Sideways: LVGL rotates the screen and the touches with it, so the
+  # touch calibration above stays in the panel's native (tall) frame.
+  rotation: 90
   # No PSRAM: draw in strips, not a whole 300 KB frame.
   buffer_size: 12%
