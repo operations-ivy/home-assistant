@@ -5,6 +5,9 @@
 #   CLIMATE  inside (the ecobee), bedroom and outside, the weather;
 #            climate.thermostat's heat and cool setpoints and mode
 #   LIGHTS   light.lamp, light.lamp2 (bedroom), light.living_room_lamp3
+#   SHOP     the shopping list (todo.shopping_list, through
+#            sensor.shopping_list_items): tap an item when it's bought,
+#            + ADD types a new one on the on-screen keyboard
 #
 # Setpoint changes stay inside the guardrails (input_number.thermostat_setpoint_min
 # and _max, the same ones the LCARS panel enforces), keep the heat and cool
@@ -114,6 +117,10 @@ time:
 
 sensor:
   - platform: homeassistant
+    id: shop_count
+    entity_id: sensor.shopping_list_items
+    on_value: {script.execute: show_shopping}
+  - platform: homeassistant
     id: inside_temp
     entity_id: climate.thermostat
     attribute: current_temperature
@@ -210,6 +217,13 @@ sensor:
             - lvgl.slider.update: {id: lamp3_slider, value: !lambda "return roundf(x / 2.55f);"}
 
 text_sensor:
+  # The shopping list's first 10 open items, one per line (HA's
+  # k8s_config/ha/shopping.yaml).
+  - platform: homeassistant
+    id: shop_items
+    entity_id: sensor.shopping_list_items
+    attribute: items
+    on_value: {script.execute: show_shopping}
   - platform: homeassistant
     id: hvac_mode
     entity_id: climate.thermostat
@@ -294,6 +308,29 @@ globals:
     initial_value: NAN
 
 script:
+  # SHOP: one row per open item (up to 10; the rest as "+N more").
+  - id: show_shopping
+    then:
+      - lambda: |-
+          lv_obj_t *rows[] = {id(shop_row_0), id(shop_row_1), id(shop_row_2), id(shop_row_3), id(shop_row_4), id(shop_row_5), id(shop_row_6), id(shop_row_7), id(shop_row_8), id(shop_row_9)};
+          lv_obj_t *labels[] = {id(shop_lbl_0), id(shop_lbl_1), id(shop_lbl_2), id(shop_lbl_3), id(shop_lbl_4), id(shop_lbl_5), id(shop_lbl_6), id(shop_lbl_7), id(shop_lbl_8), id(shop_lbl_9)};
+          const std::string &text = id(shop_items).state;
+          size_t start = 0, n = 0;
+          while (n < 10 && !text.empty() && start <= text.size()) {
+            size_t end = text.find('\n', start);
+            if (end == std::string::npos) end = text.size();
+            lv_label_set_text(labels[n], text.substr(start, end - start).c_str());
+            lv_obj_clear_flag(rows[n], LV_OBJ_FLAG_HIDDEN);
+            n++;
+            start = end + 1;
+          }
+          for (size_t i = n; i < 10; i++) lv_obj_add_flag(rows[i], LV_OBJ_FLAG_HIDDEN);
+          int total = std::isnan(id(shop_count).state) ? (int) n : (int) id(shop_count).state;
+          char head[48];
+          if (total == 0) snprintf(head, sizeof head, "nothing to buy");
+          else if (total > (int) n) snprintf(head, sizeof head, "%d to buy, +%d more", total, total - (int) n);
+          else snprintf(head, sizeof head, "%d to buy", total);
+          lv_label_set_text(id(shop_head), head);
   # Home Assistant's setpoints, unless a change from the screen is pending.
   - id: setpoints_from_ha
     then:
@@ -628,22 +665,94 @@ lvgl:
           widgets:
             - button:
                 id: nav_status
-                width: 98
+                width: 76
                 height: 30
+                pad_all: 0
                 widgets: [{label: {text: STATUS, align: CENTER, text_font: f_nav}}]
                 on_click: {lvgl.page.show: status_page}
             - button:
                 id: nav_climate
-                width: 98
+                width: 82
                 height: 30
+                pad_all: 0
                 widgets: [{label: {text: CLIMATE, align: CENTER, text_font: f_nav}}]
                 on_click: {lvgl.page.show: climate_page}
             - button:
                 id: nav_lights
-                width: 98
+                width: 70
                 height: 30
+                pad_all: 0
                 widgets: [{label: {text: LIGHTS, align: CENTER, text_font: f_nav}}]
                 on_click: {lvgl.page.show: lights_page}
+            - button:
+                id: nav_shop
+                width: 56
+                height: 30
+                pad_all: 0
+                widgets: [{label: {text: SHOP, align: CENTER, text_font: f_nav}}]
+                on_click: {lvgl.page.show: shop_page}
+      # SHOP's + ADD: a line to type in and the keyboard, over the whole
+      # screen. The keyboard's own symbols (backspace, OK, close) need a font
+      # that has them: LVGL's built-in Montserrat.
+      - obj:
+          id: shop_add
+          width: 320
+          height: 240
+          align: TOP_LEFT
+          pad_all: 0
+          bg_color: 0x000000
+          border_width: 0
+          hidden: true
+          widgets:
+            - label: {x: 6, y: 2, text: "root@cyd:~$ ./shop --add", text_color: 0x1A7A33}
+            - textarea:
+                id: shop_text
+                x: 4
+                y: 24
+                width: 312
+                height: 40
+                one_line: true
+                max_length: 60
+                placeholder_text: "what do we need?"
+                text_font: f_m
+                bg_color: 0x000000
+                border_color: 0x33FF66
+                border_width: 1
+                radius: 0
+            - keyboard:
+                id: shop_keyboard
+                textarea: shop_text
+                mode: TEXT_LOWER
+                x: 0
+                y: 70
+                width: 320
+                height: 170
+                pad_all: 2
+                bg_color: 0x000000
+                items:
+                  text_font: montserrat_14
+                  bg_color: 0x000000
+                  border_color: 0x1A7A33
+                  border_width: 1
+                  radius: 0
+                  text_color: 0x33FF66
+                  pressed:
+                    bg_color: 0x1A7A33
+                on_ready:
+                  - if:
+                      condition:
+                        lambda: return !text.empty();
+                      then:
+                        - homeassistant.action:
+                            action: todo.add_item
+                            data:
+                              entity_id: todo.shopping_list
+                              item: !lambda return text;
+                  - lvgl.textarea.update: {id: shop_text, text: ""}
+                  - lvgl.widget.hide: shop_add
+                on_cancel:
+                  - lvgl.textarea.update: {id: shop_text, text: ""}
+                  - lvgl.widget.hide: shop_add
       # Over everything while the screen is dimmed: the first tap only wakes it.
       - obj:
           id: wake_cover
@@ -663,7 +772,7 @@ lvgl:
       bg_color: 0x000000
       on_load:
         - lvgl.widget.update: {id: nav_status, state: {checked: true}}
-        - lvgl.widget.update: {id: [nav_climate, nav_lights], state: {checked: false}}
+        - lvgl.widget.update: {id: [nav_climate, nav_lights, nav_shop], state: {checked: false}}
       widgets:
         - label: {id: status_clock, x: 8, y: -4, text: "--:--", text_font: f_xl}
         - label: {id: status_date, align: TOP_RIGHT, x: -8, y: 8, text: "", text_font: f_m}
@@ -694,7 +803,7 @@ lvgl:
       bg_color: 0x000000
       on_load:
         - lvgl.widget.update: {id: nav_climate, state: {checked: true}}
-        - lvgl.widget.update: {id: [nav_lights, nav_status], state: {checked: false}}
+        - lvgl.widget.update: {id: [nav_lights, nav_status, nav_shop], state: {checked: false}}
       widgets:
         # Temperatures: inside (the ecobee), bedroom, outside.
         - obj:
@@ -795,7 +904,7 @@ lvgl:
       bg_color: 0x000000
       on_load:
         - lvgl.widget.update: {id: nav_lights, state: {checked: true}}
-        - lvgl.widget.update: {id: [nav_climate, nav_status], state: {checked: false}}
+        - lvgl.widget.update: {id: [nav_climate, nav_status, nav_shop], state: {checked: false}}
       widgets:
         - label: {x: 6, y: 0, text: "root@cyd:~$ ./lights", text_color: 0x1A7A33}
         - label: {x: 10, y: 28, text: "LAMP_01", text_font: f_m}
@@ -875,6 +984,212 @@ lvgl:
                   data:
                     entity_id: light.living_room_lamp3
                     brightness_pct: !lambda return (int) x;
+
+    # ---------------------------------------------------------- SHOP
+    - id: shop_page
+      bg_color: 0x000000
+      on_load:
+        - lvgl.widget.update: {id: nav_shop, state: {checked: true}}
+        - lvgl.widget.update: {id: [nav_status, nav_climate, nav_lights], state: {checked: false}}
+      widgets:
+        - label: {x: 6, y: 0, text: "root@cyd:~$ ./shop", text_color: 0x1A7A33}
+        - label: {id: shop_head, x: 10, y: 22, text: "...", text_font: f_m}
+        - button:
+            x: 236
+            y: 18
+            width: 78
+            height: 28
+            pad_all: 0
+            widgets: [{label: {text: "+ ADD", align: CENTER, text_font: f_nav}}]
+            on_click:
+              - lvgl.widget.show: shop_add
+        # Tap an item when it's in the cart: it's checked off in HA (and on
+        # the ha-shopping page) and leaves this list.
+        - obj:
+            x: 4
+            y: 50
+            width: 312
+            height: 150
+            pad_all: 2
+            bg_opa: TRANSP
+            border_width: 0
+            scrollable: true
+            scrollbar_mode: AUTO
+            layout:
+              type: flex
+              flex_flow: COLUMN
+              pad_row: 3
+            widgets:
+            - button:
+                id: shop_row_0
+                width: 300
+                height: 30
+                pad_all: 0
+                hidden: true
+                widgets:
+                  - label: {x: 8, align: LEFT_MID, text: "[ ]", text_font: f_m}
+                  - label: {id: shop_lbl_0, x: 44, align: LEFT_MID, width: 250, long_mode: DOT, text: "", text_font: f_m}
+                on_click:
+                  - homeassistant.action:
+                      action: todo.update_item
+                      data:
+                        entity_id: todo.shopping_list
+                        item: !lambda return std::string(lv_label_get_text(id(shop_lbl_0)));
+                        status: completed
+                  - lvgl.widget.hide: shop_row_0
+            - button:
+                id: shop_row_1
+                width: 300
+                height: 30
+                pad_all: 0
+                hidden: true
+                widgets:
+                  - label: {x: 8, align: LEFT_MID, text: "[ ]", text_font: f_m}
+                  - label: {id: shop_lbl_1, x: 44, align: LEFT_MID, width: 250, long_mode: DOT, text: "", text_font: f_m}
+                on_click:
+                  - homeassistant.action:
+                      action: todo.update_item
+                      data:
+                        entity_id: todo.shopping_list
+                        item: !lambda return std::string(lv_label_get_text(id(shop_lbl_1)));
+                        status: completed
+                  - lvgl.widget.hide: shop_row_1
+            - button:
+                id: shop_row_2
+                width: 300
+                height: 30
+                pad_all: 0
+                hidden: true
+                widgets:
+                  - label: {x: 8, align: LEFT_MID, text: "[ ]", text_font: f_m}
+                  - label: {id: shop_lbl_2, x: 44, align: LEFT_MID, width: 250, long_mode: DOT, text: "", text_font: f_m}
+                on_click:
+                  - homeassistant.action:
+                      action: todo.update_item
+                      data:
+                        entity_id: todo.shopping_list
+                        item: !lambda return std::string(lv_label_get_text(id(shop_lbl_2)));
+                        status: completed
+                  - lvgl.widget.hide: shop_row_2
+            - button:
+                id: shop_row_3
+                width: 300
+                height: 30
+                pad_all: 0
+                hidden: true
+                widgets:
+                  - label: {x: 8, align: LEFT_MID, text: "[ ]", text_font: f_m}
+                  - label: {id: shop_lbl_3, x: 44, align: LEFT_MID, width: 250, long_mode: DOT, text: "", text_font: f_m}
+                on_click:
+                  - homeassistant.action:
+                      action: todo.update_item
+                      data:
+                        entity_id: todo.shopping_list
+                        item: !lambda return std::string(lv_label_get_text(id(shop_lbl_3)));
+                        status: completed
+                  - lvgl.widget.hide: shop_row_3
+            - button:
+                id: shop_row_4
+                width: 300
+                height: 30
+                pad_all: 0
+                hidden: true
+                widgets:
+                  - label: {x: 8, align: LEFT_MID, text: "[ ]", text_font: f_m}
+                  - label: {id: shop_lbl_4, x: 44, align: LEFT_MID, width: 250, long_mode: DOT, text: "", text_font: f_m}
+                on_click:
+                  - homeassistant.action:
+                      action: todo.update_item
+                      data:
+                        entity_id: todo.shopping_list
+                        item: !lambda return std::string(lv_label_get_text(id(shop_lbl_4)));
+                        status: completed
+                  - lvgl.widget.hide: shop_row_4
+            - button:
+                id: shop_row_5
+                width: 300
+                height: 30
+                pad_all: 0
+                hidden: true
+                widgets:
+                  - label: {x: 8, align: LEFT_MID, text: "[ ]", text_font: f_m}
+                  - label: {id: shop_lbl_5, x: 44, align: LEFT_MID, width: 250, long_mode: DOT, text: "", text_font: f_m}
+                on_click:
+                  - homeassistant.action:
+                      action: todo.update_item
+                      data:
+                        entity_id: todo.shopping_list
+                        item: !lambda return std::string(lv_label_get_text(id(shop_lbl_5)));
+                        status: completed
+                  - lvgl.widget.hide: shop_row_5
+            - button:
+                id: shop_row_6
+                width: 300
+                height: 30
+                pad_all: 0
+                hidden: true
+                widgets:
+                  - label: {x: 8, align: LEFT_MID, text: "[ ]", text_font: f_m}
+                  - label: {id: shop_lbl_6, x: 44, align: LEFT_MID, width: 250, long_mode: DOT, text: "", text_font: f_m}
+                on_click:
+                  - homeassistant.action:
+                      action: todo.update_item
+                      data:
+                        entity_id: todo.shopping_list
+                        item: !lambda return std::string(lv_label_get_text(id(shop_lbl_6)));
+                        status: completed
+                  - lvgl.widget.hide: shop_row_6
+            - button:
+                id: shop_row_7
+                width: 300
+                height: 30
+                pad_all: 0
+                hidden: true
+                widgets:
+                  - label: {x: 8, align: LEFT_MID, text: "[ ]", text_font: f_m}
+                  - label: {id: shop_lbl_7, x: 44, align: LEFT_MID, width: 250, long_mode: DOT, text: "", text_font: f_m}
+                on_click:
+                  - homeassistant.action:
+                      action: todo.update_item
+                      data:
+                        entity_id: todo.shopping_list
+                        item: !lambda return std::string(lv_label_get_text(id(shop_lbl_7)));
+                        status: completed
+                  - lvgl.widget.hide: shop_row_7
+            - button:
+                id: shop_row_8
+                width: 300
+                height: 30
+                pad_all: 0
+                hidden: true
+                widgets:
+                  - label: {x: 8, align: LEFT_MID, text: "[ ]", text_font: f_m}
+                  - label: {id: shop_lbl_8, x: 44, align: LEFT_MID, width: 250, long_mode: DOT, text: "", text_font: f_m}
+                on_click:
+                  - homeassistant.action:
+                      action: todo.update_item
+                      data:
+                        entity_id: todo.shopping_list
+                        item: !lambda return std::string(lv_label_get_text(id(shop_lbl_8)));
+                        status: completed
+                  - lvgl.widget.hide: shop_row_8
+            - button:
+                id: shop_row_9
+                width: 300
+                height: 30
+                pad_all: 0
+                hidden: true
+                widgets:
+                  - label: {x: 8, align: LEFT_MID, text: "[ ]", text_font: f_m}
+                  - label: {id: shop_lbl_9, x: 44, align: LEFT_MID, width: 250, long_mode: DOT, text: "", text_font: f_m}
+                on_click:
+                  - homeassistant.action:
+                      action: todo.update_item
+                      data:
+                        entity_id: todo.shopping_list
+                        item: !lambda return std::string(lv_label_get_text(id(shop_lbl_9)));
+                        status: completed
+                  - lvgl.widget.hide: shop_row_9
 
 interval:
   # The clock, with a blinking cursor.

@@ -105,6 +105,8 @@ spec:
             path: weather.yaml
           - key: lamp.yaml
             path: lamp.yaml
+          - key: shopping.yaml
+            path: shopping.yaml
       - name: bin
         configMap:
           name: home-assistant-config

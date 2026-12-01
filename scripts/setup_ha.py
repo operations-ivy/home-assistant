@@ -6,7 +6,7 @@ long-lived token comes on stdin, never in argv. One step per run:
                     restarts to try it; scripts/setup checks it, then promotes)
     http-promote    confirm the pending config, so it isn't reverted
     entities        rename the ecobee's climate entity to climate.thermostat
-    users           create the Panel, Monitoring, Board and Presto users
+    users           create the Panel, Monitoring, Board, Presto and Shopping users
                     (not administrators, local only) with a long-lived token
                     each, printed as JSON on stdout for scripts/setup to put
                     in place; skipped for a user that already exists
@@ -32,11 +32,13 @@ CLIENT_ID = "http://127.0.0.1:8123/"
 THERMOSTAT = "climate.thermostat"
 # Board: brick9000's front-left button, which works the Hue lamp (brick-status).
 # Presto: the desk display's light app and its LEDs, which follow the lamp.
+# Shopping: the ha-shopping page (operations-ivy/ha-shopping): the shopping list.
 USERS = {
     "Panel": "lcars-panel",
     "Monitoring": "prometheus",
     "Board": "brick9000-board",
     "Presto": "presto",
+    "Shopping": "ha-shopping",
 }
 TOKEN_DAYS = 3650
 

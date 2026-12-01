@@ -58,7 +58,7 @@ link by reading (HA's Bluetooth panel, the proxy's logs, `bluetoothctl`).
 An ESP32-2432S028R "Cheap Yellow Display" (2.8" 320x240 ILI9341, XPT2046
 resistive touch, no PSRAM) as a touch panel for Home Assistant,
 `cyd-panel.yaml`. A green terminal look: VT323 and Silkscreen pixel fonts
-at 1 bit per pixel, square corners. Three pages, from the bar at the
+at 1 bit per pixel, square corners. Four pages, from the bar at the
 bottom:
 
 - **STATUS** (at boot): the clock and each calendar's next event, soonest
@@ -72,6 +72,13 @@ bottom:
   isn't connected. No PIN, unlike the LCARS panel.
 - **LIGHTS**: on/off and brightness for `light.lamp`, `light.lamp2`
   (bedroom) and `light.living_room_lamp3`.
+- **SHOP**: the shopping list's open items (the first 10, from
+  `sensor.shopping_list_items`, `k8s_config/ha/shopping.yaml`). Tap an item
+  once it's in the cart: it's checked off in HA, and so on the ha-shopping
+  page (operations-ivy/ha-shopping). **+ ADD** opens a line and an on-screen
+  keyboard; OK adds what's typed (`todo.add_item`), the keyboard's close key
+  cancels. The keyboard's keys use LVGL's built-in Montserrat, the only font
+  here with its symbols (backspace, OK, close).
 
 The screen dims to 15% after 2 minutes untouched; the first tap after that
 only wakes it. The backlight is also `light.cyd_panel_backlight` in HA.

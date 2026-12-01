@@ -92,7 +92,7 @@ Then `scripts/setup` (safe to run again; each step skips what's done):
    and the pod network as trusted proxies, waits for the restart, checks the
    site through Caddy, and only then confirms them.
 6. Renames the ecobee's climate entity to `climate.thermostat`.
-7. Creates four users, **Panel**, **Monitoring**, **Board** and **Presto** (not
+7. Creates five users, **Panel**, **Monitoring**, **Board**, **Presto** and **Shopping** (not
    administrators, local only, passwords never kept), each with a 10-year
    token. Panel's goes into brick1982's `~/.config/lcars/env` (the panel's
    changes show under that name in the logbook); Board's into brick9000's
@@ -101,10 +101,22 @@ Then `scripts/setup` (safe to run again; each step skips what's done):
    brick-status; Presto's is kept on the laptop in
    `~/.config/home-assistant/presto-token` (mode 600) for the Presto's
    `secrets.py` (`HA_TOKEN`, over USB: it has no ssh); Monitoring's is sealed into brick-k8s-secrets
-   (`home-assistant/`, commit it there) and applied for the PodMonitor. None
+   (`home-assistant/`, commit it there) and applied for the PodMonitor;
+   Shopping's likewise, as the `ha-shopping` Secret in the `ha-shopping`
+   namespace (`ha-shopping/` there), for the ha-shopping page. None
    is printed. To replace one, delete the user in HA and run the script
    again. A user that already exists is skipped, so running it again only
    adds the new ones.
+
+## The shopping list
+
+`k8s_config/ha/shopping.yaml`: `sensor.shopping_list_items`, the Shopping
+List integration's open items (`todo.shopping_list`) as something ESPHome can
+read: its state is how many are left to buy, its `items` attribute the first
+10, one per line, and `more` the rest. Refreshed on every change to the
+count, at start and every minute. The CYD panel's SHOP page reads it. The
+ha-shopping page (operations-ivy/ha-shopping) reads and changes the list
+itself, as the **Shopping** user.
 
 ## Metrics
 
