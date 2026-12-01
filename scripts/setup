@@ -10,11 +10,12 @@
 #      let HA restart, check the site through Caddy, and only then confirm
 #      them (otherwise HA reverts in 5 minutes).
 #   2. The ecobee's climate entity becomes climate.thermostat.
-#   3. Panel, Monitoring, Board and Presto users, and their tokens: Panel's into
-#      brick1982's ~/.config/lcars/env, Board's into brick9000's
-#      ~/.config/brick-status/env, Monitoring's sealed into brick-k8s-secrets
-#      and applied for the PodMonitor, Presto's kept on the laptop
-#      (~/.config/home-assistant/presto-token) for the Presto's secrets.py.
+#   3. Panel, Monitoring, Board, Presto and Shopping users, and their tokens:
+#      Panel's into brick1982's ~/.config/lcars/env, Board's into brick9000's
+#      ~/.config/brick-status/env, Monitoring's and Shopping's sealed into
+#      brick-k8s-secrets and applied (the PodMonitor; ha-shopping's pod),
+#      Presto's kept on the laptop (~/.config/home-assistant/presto-token) for
+#      the Presto's secrets.py.
 #      None is ever printed.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -102,4 +103,17 @@ if [ -f "$tmp/Monitoring" ]; then
         kubeseal --cert "$cert" --format yaml > "$sealed"
     kubectl apply -f "$sealed"
     echo "setup: Monitoring's token is sealed in $sealed (commit it there)"
+fi
+
+if [ -f "$tmp/Shopping" ]; then
+    # The ha-shopping page's token (operations-ivy/ha-shopping). Its namespace
+    # comes from that app's Argo CD sync; create it here if this runs first.
+    kubectl create namespace ha-shopping --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+    mkdir -p "$secrets_repo/ha-shopping"
+    sealed="$secrets_repo/ha-shopping/ha-shopping-sealedsecret.yaml"
+    kubectl create secret generic ha-shopping --namespace ha-shopping \
+        --dry-run=client --from-file=ha-token="$tmp/Shopping" -o yaml |
+        kubeseal --cert "$cert" --format yaml > "$sealed"
+    kubectl apply -f "$sealed"
+    echo "setup: Shopping's token is sealed in $sealed (commit it there)"
 fi

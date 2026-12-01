@@ -1,0 +1,33 @@
+# The shopping list (todo.shopping_list, the Shopping List integration) as a
+# sensor the CYD panel can read: ESPHome sees states and attributes, not a
+# to-do list's items. State: how many items are still to buy. Attribute
+# `items`: the first 10 of them, one per line, in the list's order;
+# `more`: how many weren't included. Refreshed on every change to the list's
+# count, at start, and every minute (a rename or a check-off plus an add
+# leaves the count alone). The ha-shopping page (operations-ivy/ha-shopping)
+# reads the list itself; this is only for the panel.
+template:
+  - triggers:
+      - trigger: state
+        entity_id: todo.shopping_list
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+    actions:
+      - action: todo.get_items
+        target:
+          entity_id: todo.shopping_list
+        data:
+          status: needs_action
+        response_variable: shopping
+    sensor:
+      - name: Shopping list items
+        unique_id: shopping_list_items
+        icon: mdi:cart
+        state: "{{ shopping['todo.shopping_list']['items'] | count }}"
+        attributes:
+          items: >-
+            {{ shopping['todo.shopping_list']['items'][:10]
+               | map(attribute='summary') | join('\n') }}
+          more: "{{ [shopping['todo.shopping_list']['items'] | count - 10, 0] | max }}"
