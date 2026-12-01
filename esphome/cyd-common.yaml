@@ -1,7 +1,8 @@
-# The CYD panels' shared part: everything but the board. Included by
-# cyd-panel.yaml (the 2.8" ESP32-2432S028R) and cyd-panel-35.yaml (the 3.5"
-# E32R35T); each sets the substitutions this file uses (sizes for its
-# screen) and its own hardware, name and keys. Both stand tall (portrait).
+# The portrait CYD panel's pages and everything but the board, sized from
+# the including file's substitutions. Included by cyd-panel-35.yaml (the
+# 3.5" E32R35T, standing tall). The 2.8" (cyd-panel.yaml) stays landscape
+# and self-contained (the user, 2026-12-01): a change to a page here isn't
+# on it, and the reverse.
 #
 # Pages, switched from the bar at the bottom:
 #   STATUS   the clock and each calendar's next event (shown at boot)

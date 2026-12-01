@@ -56,20 +56,22 @@ link by reading (HA's Bluetooth panel, the proxy's logs, `bluetoothctl`).
 
 ## The CYD panels
 
-Two ESP32 touch screens running the same pages for Home Assistant, both
-standing tall (portrait):
+Two ESP32 touch screens with the same four pages for Home Assistant: the
+2.8" lying sideways (landscape), the 3.5" standing tall (portrait).
 
 | File | Board | Screen | Name |
 | --- | --- | --- | --- |
 | `cyd-panel.yaml` | ESP32-2432S028R "Cheap Yellow Display" | 2.8" 240x320 ILI9341 | `cyd-panel` |
 | `cyd-panel-35.yaml` | LCDwiki E32R35T (sold as Hosyond), ESP32-32E | 3.5" 320x480 ST7796U | `cyd-panel-35` |
 
-Both: XPT2046 resistive touch, no PSRAM, a CH340 for USB. Each file holds
-only its board: pins, screen, touch, name, keys and a block of
-substitutions (font sizes, row and button heights). Everything else is
-`cyd-common.yaml`: Home Assistant's sensors, the scripts, the fonts and
-the pages, each page one flex column sized from those substitutions and
-percentages, so it fits either screen. A green terminal look: VT323 and
+Both: XPT2046 resistive touch, no PSRAM, a CH340 for USB.
+`cyd-panel.yaml` is self-contained, its pages laid out in pixels for
+320x240 (the user kept the 2.8" as it is, 2026-12-01). `cyd-panel-35.yaml`
+holds only its board (pins, screen, touch, name, keys, and substitutions for
+font sizes and row and button heights) and includes `cyd-common.yaml`:
+Home Assistant's sensors, the scripts, the fonts and the pages, each page
+one flex column sized from those substitutions and percentages. The two
+copies of the pages are separate: a change to one isn't on the other. A green terminal look: VT323 and
 Silkscreen pixel fonts at 1 bit per pixel, square corners. Four pages, from
 the bar at the bottom:
 
@@ -118,8 +120,8 @@ at 460800 baud broke off; 115200 worked.
 
 ### Screens
 
-- **2.8"**: the `ESP32-2432S028` model preset; portrait is the panel's
-  native frame, so no rotation.
+- **2.8"**: the `ESP32-2432S028` model preset; LVGL rotates it to
+  landscape (`rotation: 90`).
 - **3.5"**: ESPHome's generic `ST7796`, then LCDwiki's power and gamma
   settings for this IPS panel (their `ST7796_Init.txt`) as
   `init_sequence`. The screen and touch share one SPI bus (GPIO12-14). A
@@ -132,7 +134,8 @@ at 460800 baud broke off; 115200 worked.
 Both are polled every 50 ms (the IRQ line never fired on the 2.8"), and
 calibrated from corner presses near the edges:
 
-- **2.8"** (2026-11-20): `mirror_x`, because the panel mirrors x.
+- **2.8"** (2026-11-20): in the panel's native portrait frame (LVGL
+  rotates touches with the screen), `mirror_x`, because the panel mirrors x.
 - **3.5"** (2026-12-01): `mirror_y`, because its raw y grows upward;
   threshold 250, as its corners read as low as 400. To check a panel's
   touch, log `touch.x`/`touch.y` from `on_touch` and tap the page bar: a
