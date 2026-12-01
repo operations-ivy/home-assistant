@@ -703,28 +703,52 @@ lvgl:
           bg_color: 0x000000
           border_width: 0
           hidden: true
+          scrollable: false
           widgets:
-            - label: {x: 6, y: 2, text: "root@cyd:~$ ./shop --add", text_color: 0x1A7A33}
+            - label: {x: 6, y: 6, text: "root@cyd:~$ ./shop --add", text_color: 0x1A7A33}
+            # Always-visible way out (the keyboard's own close key is easy to miss).
+            - button:
+                id: shop_close
+                align: TOP_RIGHT
+                x: -2
+                y: 2
+                width: 70
+                height: 26
+                pad_all: 0
+                bg_color: 0x000000
+                border_color: 0x33FF66
+                border_width: 1
+                widgets:
+                  - label: {align: CENTER, text: "CLOSE"}
+                on_click:
+                  - lvgl.textarea.update: {id: shop_text, text: ""}
+                  - lvgl.widget.hide: shop_add
             - textarea:
                 id: shop_text
                 x: 4
-                y: 24
+                y: 32
                 width: 312
-                height: 40
+                height: 34
+                scrollable: false
                 one_line: true
                 max_length: 60
                 placeholder_text: "what do we need?"
                 text_font: f_m
+                text_color: 0x33FF66
                 bg_color: 0x000000
                 border_color: 0x33FF66
                 border_width: 1
                 radius: 0
+                # The theme's own colors are dark-on-light: set every part.
+                textarea_placeholder:
+                  text_color: 0x1A7A33
+                cursor:
+                  border_color: 0x33FF66
             - keyboard:
                 id: shop_keyboard
                 textarea: shop_text
                 mode: TEXT_LOWER
-                x: 0
-                y: 70
+                align: BOTTOM_MID
                 width: 320
                 height: 170
                 pad_all: 2
@@ -738,16 +762,25 @@ lvgl:
                   text_color: 0x33FF66
                   pressed:
                     bg_color: 0x1A7A33
+                  # The special keys (backspace, enter, ABC, close, OK) use
+                  # the theme's white "checked" style unless it's set here.
+                  checked:
+                    bg_color: 0x000000
+                    text_color: 0x33FF66
+                    border_color: 0x33FF66
+                # on_ready's own `text` is read from the keyboard, not the
+                # textarea (ESPHome 2026.9), so it's always empty: read
+                # shop_text directly.
                 on_ready:
                   - if:
                       condition:
-                        lambda: return !text.empty();
+                        lambda: return lv_textarea_get_text(id(shop_text))[0] != '\0';
                       then:
                         - homeassistant.action:
                             action: todo.add_item
                             data:
                               entity_id: todo.shopping_list
-                              item: !lambda return text;
+                              item: !lambda return std::string(lv_textarea_get_text(id(shop_text)));
                   - lvgl.textarea.update: {id: shop_text, text: ""}
                   - lvgl.widget.hide: shop_add
                 on_cancel:
@@ -1003,6 +1036,7 @@ lvgl:
             widgets: [{label: {text: "+ ADD", align: CENTER, text_font: f_nav}}]
             on_click:
               - lvgl.widget.show: shop_add
+              - lambda: lv_obj_scroll_to(lv_layer_top(), 0, 0, LV_ANIM_OFF);
         # Tap an item when it's in the cart: it's checked off in HA (and on
         # the ha-shopping page) and leaves this list.
         - obj:
