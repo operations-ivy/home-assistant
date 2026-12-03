@@ -30,4 +30,5 @@ configMapGenerator:
       - lamp.yaml=ha/lamp.yaml
       - shopping.yaml=ha/shopping.yaml
       - bedroom.yaml=ha/bedroom.yaml
+      - kafka.yaml=ha/kafka.yaml
       - bluez_device.py=ha/bin/bluez_device.py

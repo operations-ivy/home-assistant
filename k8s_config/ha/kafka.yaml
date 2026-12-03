@@ -1,0 +1,17 @@
+# Every change of a battery sensor (sensor.*_battery: today the Ring
+# cameras, Front and Backdoor) goes to Kafka's home-assistant.batteries
+# topic, keyed by entity_id, the state as JSON. brick9000's board reads it
+# (brick-cicd-config: brick_status/cameras.py), so a battery change shows at
+# once without polling Home Assistant. The topic is brick-k8s-config's
+# kafka/topic-home-assistant-batteries.yaml.
+#
+# The in-cluster plain listener: the integration only speaks SASL PLAIN,
+# which Strimzi doesn't offer, and its TLS trusts the public CAs, not the
+# cluster's. Nothing leaves the cluster on this hop.
+apache_kafka:
+  ip_address: kafka-kafka-bootstrap.brick-kafka.svc.cluster.local
+  port: 9092
+  topic: home-assistant.batteries
+  filter:
+    include_entity_globs:
+      - sensor.*_battery
