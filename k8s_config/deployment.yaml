@@ -109,6 +109,8 @@ spec:
             path: shopping.yaml
           - key: bedroom.yaml
             path: bedroom.yaml
+          - key: kafka.yaml
+            path: kafka.yaml
       - name: bin
         configMap:
           name: home-assistant-config
