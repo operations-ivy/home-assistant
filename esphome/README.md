@@ -10,9 +10,10 @@ An M5Stack Atom Lite (ESP32-PICO-D4) running ESPHome as a Bluetooth proxy
 Hue BLE), the bulb farthest from brick2000, powered by a USB wall charger.
 Home Assistant reaches lamp2 through it over Wi-Fi instead of through
 brick2000's onboard radio, which shares the Pi's chip and antenna with its
-Wi-Fi. `light.lamp`, in the room with the brick nodes, stays on
-brick2000's adapter; HA picks the closest connectable scanner for each
-bulb by itself, and either adapter is a fallback for the other.
+Wi-Fi. Since 2026-12-05 it is HA's only Bluetooth scanner, for every bulb
+(`light.living_room_lamp3` too): brick2000's adapter leaked host D-Bus
+connections and is disabled in HA (#30). A second proxy for the living
+room is #23.
 
 - `lamp-proxy.yaml`: the config. Bluetooth proxy (active, 3 connection
   slots), the IR LED on GPIO12 (no commands yet) and the button on GPIO39.
@@ -48,11 +49,10 @@ Settings > Devices & services: HA discovers `lamp-proxy` (zeroconf; the pod
 uses the host network). Configure it with the value of `api_key` from
 `secrets.yaml`, without the `api_key:` prefix or quotes (pasting the whole
 line fails with `Malformed PSK (length=55)`). The Bluetooth integration
-then lists it as a scanner, and each lamp's connection shows which adapter it goes through. On brick2000,
-`bluetoothctl devices Connected` lists only the bulbs on its own radio.
+then lists it as a scanner, and each lamp's connection shows which adapter it goes through.
 
 lamp2 is in a bedroom: never switch it on to test the proxy. Check the
-link by reading (HA's Bluetooth panel, the proxy's logs, `bluetoothctl`).
+link by reading (HA's Bluetooth panel, the proxy's logs).
 
 ## The CYD panels
 

@@ -27,8 +27,6 @@ configMapGenerator:
       - lcars_panel.yaml=ha/lcars_panel.yaml
       - presto.yaml=ha/presto.yaml
       - weather.yaml=ha/weather.yaml
-      - lamp.yaml=ha/lamp.yaml
       - shopping.yaml=ha/shopping.yaml
       - bedroom.yaml=ha/bedroom.yaml
       - kafka.yaml=ha/kafka.yaml
-      - bluez_device.py=ha/bin/bluez_device.py

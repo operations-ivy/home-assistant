@@ -1,8 +1,10 @@
 # One Home Assistant, on brick2000 with its volume. Host networking, because
 # HomeKit (the ecobee) is found and reached over mDNS on the LAN; that also
-# puts the UI on brick2000:8123. Bluetooth (the Hue BLE lamp) uses
-# brick2000's own adapter through the host's BlueZ: /run/dbus, and NET_ADMIN +
-# NET_RAW for HA's adapter management and recovery.
+# puts the UI on brick2000:8123. Bluetooth (the Hue BLE lamps) goes only
+# through the ESPHome proxy (esphome/lamp-proxy.yaml): no /run/dbus, no
+# NET_ADMIN. brick2000's own adapter leaked a host D-Bus connection per failed
+# disconnect until root ran out (home-assistant#30), so its HA entry is
+# disabled and the pod can't reach BlueZ at all.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -29,9 +31,6 @@ spec:
       - name: home-assistant
         image: ghcr.io/home-assistant/home-assistant:2026.10.1
         imagePullPolicy: IfNotPresent
-        securityContext:
-          capabilities:
-            add: ["NET_ADMIN", "NET_RAW"]
         env:
         - name: TZ
           value: America/New_York
@@ -45,14 +44,8 @@ spec:
           mountPath: /config/configuration.yaml
           subPath: configuration.yaml
           readOnly: true
-        - name: dbus
-          mountPath: /run/dbus
-          readOnly: true
         - name: packages
           mountPath: /config/packages
-          readOnly: true
-        - name: bin
-          mountPath: /config/bin
           readOnly: true
         resources:
           requests:
@@ -80,10 +73,6 @@ spec:
             port: 8123
           periodSeconds: 10
       volumes:
-      - name: dbus
-        hostPath:
-          path: /run/dbus
-          type: Directory
       - name: config
         persistentVolumeClaim:
           claimName: home-assistant-config
@@ -103,17 +92,9 @@ spec:
             path: presto.yaml
           - key: weather.yaml
             path: weather.yaml
-          - key: lamp.yaml
-            path: lamp.yaml
           - key: shopping.yaml
             path: shopping.yaml
           - key: bedroom.yaml
             path: bedroom.yaml
           - key: kafka.yaml
             path: kafka.yaml
-      - name: bin
-        configMap:
-          name: home-assistant-config
-          items:
-          - key: bluez_device.py
-            path: bluez_device.py
