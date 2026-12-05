@@ -3,7 +3,6 @@
 ones under test.
 """
 import asyncio
-import datetime
 import glob
 import os
 import shutil
@@ -95,7 +94,7 @@ class Manifests(unittest.TestCase):
         self.assertEqual(sorted(kustomization()["resources"]), on_disk)
 
     def test_every_ha_file_is_in_the_configmap(self):
-        # ha/ and its bin/ (scripts the pod runs), each under its own name
+        # every file under ha/, each under its own name
         ha = os.path.join(K8S, "ha")
         files = sorted(os.path.basename(p) for p in glob.glob(os.path.join(ha, "**", "*"), recursive=True)
                        if os.path.isfile(p))
