@@ -7,6 +7,15 @@ homeassistant:
 # ignores it, and a new HTTP config must be confirmed within 5 minutes
 # or it reverts; scripts/setup sets the trusted proxies that way.
 
+# The CYD panels aren't always on (the user, 2026-12-09: unplugged when not
+# wanted), so their reconnect attempts aren't news. Only theirs: the Lamp
+# proxy is meant to stay up, and its warnings still show. HA reconnects by
+# itself when a panel is plugged back in.
+logger:
+  filters:
+    aioesphomeapi.reconnect_logic:
+      - "for cyd-panel(-35)? @"
+
 # /api/prometheus, scraped with a long-lived token (podmonitor.yaml).
 prometheus:
   namespace: hass
