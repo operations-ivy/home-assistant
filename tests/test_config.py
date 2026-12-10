@@ -115,12 +115,14 @@ class Manifests(unittest.TestCase):
         tag = image.rsplit(":", 1)[1]
         self.assertRegex(tag, r"^\d{4}\.\d+\.\d+$")
 
-    def test_runs_on_the_storage_node_one_at_a_time(self):
+    def test_runs_on_bricktop_one_at_a_time(self):
         spec = find("Deployment", "home-assistant")["spec"]
         self.assertEqual(spec["strategy"]["type"], "Recreate")
         self.assertEqual(spec["replicas"], 1)
         pod = spec["template"]["spec"]
-        self.assertEqual(pod["nodeSelector"], {"chuck.io/storage-node": "true"})
+        # bricktop keeps its Wi-Fi, so the LAN's mDNS (HomeKit); it's tainted amd64.
+        self.assertEqual(pod["nodeSelector"], {"kubernetes.io/hostname": "bricktop"})
+        self.assertIn("chuck.io/amd64", [t["key"] for t in pod["tolerations"]])
         self.assertTrue(pod["hostNetwork"])
         self.assertEqual(pod["dnsPolicy"], "ClusterFirstWithHostNet")
 
