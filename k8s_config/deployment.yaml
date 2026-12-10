@@ -1,6 +1,8 @@
-# One Home Assistant, on brick2000 with its volume. Host networking, because
+# One Home Assistant, on bricktop with its volume. Host networking, because
 # HomeKit (the ecobee) is found and reached over mDNS on the LAN; that also
-# puts the UI on brick2000:8123. Bluetooth (the Hue BLE lamps) goes only
+# puts the UI on bricktop:8123. bricktop, because it's the node that keeps
+# its Wi-Fi: the others are on the cable only (brick-k8s-config
+# scripts/wired-only), off the LAN's mDNS (2026-12-10). Bluetooth (the Hue BLE lamps) goes only
 # through the ESPHome proxy (esphome/lamp-proxy.yaml): no /run/dbus, no
 # NET_ADMIN. brick2000's own adapter leaked a host D-Bus connection per failed
 # disconnect until root ran out (home-assistant#30), so its HA entry is
@@ -24,7 +26,11 @@ spec:
         app: home-assistant
     spec:
       nodeSelector:
-        chuck.io/storage-node: "true"
+        kubernetes.io/hostname: bricktop
+      tolerations:
+      - key: chuck.io/amd64
+        operator: Exists
+        effect: NoSchedule
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
       containers:

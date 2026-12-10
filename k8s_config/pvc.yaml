@@ -1,6 +1,7 @@
 # /config: everything set in the UI (users, the ecobee's HomeKit pairing,
 # the unit system, dashboards) under .storage, plus the recorder's SQLite
-# history. local-path, so it lives on brick2000's NVMe like every other PV.
+# history. local-path, on bricktop's disk with the pod (moved from brick2000
+# with brick-k8s-config scripts/move-volume, 2026-12-10).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
