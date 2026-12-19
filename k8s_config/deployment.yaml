@@ -100,7 +100,5 @@ spec:
             path: weather.yaml
           - key: shopping.yaml
             path: shopping.yaml
-          - key: bedroom.yaml
-            path: bedroom.yaml
           - key: kafka.yaml
             path: kafka.yaml

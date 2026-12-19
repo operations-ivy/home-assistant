@@ -409,25 +409,26 @@ class Outside(unittest.TestCase):
         self.assertEqual(actions, ["homeassistant.update_entity"])
 
 
-class BedroomButton(unittest.TestCase):
-    """The Atom Lite's button toggles the bedroom lamp (2026-12-01)."""
+def _mentions(node, needle):
+    """Whether needle appears anywhere in a parsed YAML tree."""
+    if isinstance(node, dict):
+        return any(_mentions(key, needle) or _mentions(value, needle) for key, value in node.items())
+    if isinstance(node, list):
+        return any(_mentions(item, needle) for item in node)
+    return isinstance(node, str) and needle in node
 
-    def setUp(self):
-        self.pkg = yaml.load(configmap()["bedroom.yaml"], Loader=_Loader)
-        (self.auto,) = self.pkg["automation"]
 
-    def test_only_a_press_triggers_it(self):
-        # From off to on only: the button coming back from unavailable (the proxy
-        # rebooting) must never toggle the bedroom lamp by itself.
-        (trigger,) = self.auto["triggers"]
-        press = {"trigger": "state", "entity_id": "binary_sensor.lamp_proxy_button",
-                 "from": "off", "to": "on"}
-        self.assertEqual(trigger, press)
+class BedroomLight(unittest.TestCase):
+    """Nothing here acts on the bedroom light: someone may be asleep there (2026-12-18).
 
-    def test_it_toggles_the_bedroom_lamp_and_nothing_else(self):
-        toggle = {"action": "light.toggle", "target": {"entity_id": "light.lamp2"}}
-        self.assertEqual(self.auto["actions"], [toggle])
-        self.assertEqual(set(self.pkg), {"automation"})
+    The Atom Lite's button automation was removed once the Atom left the
+    bedroom; no package may name light.lamp2 again.
+    """
+
+    def test_no_package_names_the_bedroom_light(self):
+        for name, text in configmap().items():
+            with self.subTest(package=name):
+                self.assertFalse(_mentions(yaml.load(text, Loader=_Loader), "light.lamp2"))
 
 
 if __name__ == "__main__":
