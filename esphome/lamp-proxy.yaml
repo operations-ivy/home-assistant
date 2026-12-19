@@ -1,11 +1,12 @@
 # The lamps' Bluetooth proxy (home-assistant#20): an M5Stack Atom Lite
-# (ESP32-PICO-D4) in the bedroom beside light.lamp2 (Hue BLE), the bulb
-# farthest from brick2000, on a USB wall charger. Home Assistant reaches
+# (ESP32-PICO-D4), on a USB wall charger. It sat in the bedroom beside
+# light.lamp2 (Hue BLE) until 2026-12-18; it's out of the bedroom now. Home Assistant reaches
 # the bulbs through it over Wi-Fi. Since 2026-12-05 it is HA's only
 # Bluetooth scanner: brick2000's adapter is disabled (home-assistant#30).
-# Also on the board: the IR LED (no commands yet) and the button.
+# Also on the board: the IR LED (no commands yet) and the button (nothing in HA
+# acts on it since 2026-12-18: it used to toggle the bedroom lamp).
 # The RGB LED (SK6812 on GPIO27) is deliberately not configured: the proxy
-# sits in a bedroom, so nothing in the firmware can light it. See
+# may sit where someone is asleep, so nothing in the firmware can light it. See
 # README.md here.
 esphome:
   name: lamp-proxy

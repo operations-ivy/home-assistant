@@ -28,5 +28,4 @@ configMapGenerator:
       - presto.yaml=ha/presto.yaml
       - weather.yaml=ha/weather.yaml
       - shopping.yaml=ha/shopping.yaml
-      - bedroom.yaml=ha/bedroom.yaml
       - kafka.yaml=ha/kafka.yaml

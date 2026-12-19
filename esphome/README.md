@@ -6,8 +6,10 @@ Three devices: the lamp proxy and two CYD panels (below). All build with
 ## The lamp proxy
 
 An M5Stack Atom Lite (ESP32-PICO-D4) running ESPHome as a Bluetooth proxy
-(home-assistant#20). It sits in the bedroom beside `light.lamp2` (Philips
-Hue BLE), the bulb farthest from brick2000, powered by a USB wall charger.
+(home-assistant#20). It sat in the bedroom beside `light.lamp2` (Philips
+Hue BLE) until 2026-12-18 and is out of the bedroom now, powered by a USB
+wall charger. Its button did toggle lamp2; that automation is gone (someone
+may be asleep in the bedroom: nothing may switch lamp2 on).
 Home Assistant reaches lamp2 through it over Wi-Fi instead of through
 brick2000's onboard radio, which shares the Pi's chip and antenna with its
 Wi-Fi. Since 2026-12-05 it is HA's only Bluetooth scanner, for every bulb
@@ -18,7 +20,7 @@ room is #23.
 - `lamp-proxy.yaml`: the config. Bluetooth proxy (active, 3 connection
   slots), the IR LED on GPIO12 (no commands yet) and the button on GPIO39.
   The RGB LED (GPIO27) is deliberately left out of the firmware, so it
-  never lights: the proxy sits in a bedroom where someone may be asleep.
+  never lights: the proxy may sit where someone is asleep.
 - `esphome`: ESPHome pinned (2026.9.1) in Docker; usage in its header.
 - `secrets.yaml` (gitignored, mode 600): Wi-Fi, and each device's API
   encryption key and OTA password, sealed in brick-k8s-secrets as
