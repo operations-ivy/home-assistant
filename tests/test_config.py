@@ -121,7 +121,7 @@ class Manifests(unittest.TestCase):
         self.assertEqual(spec["replicas"], 1)
         pod = spec["template"]["spec"]
         # bricktop keeps its Wi-Fi, so the LAN's mDNS (HomeKit); it's tainted amd64.
-        self.assertEqual(pod["nodeSelector"], {"kubernetes.io/hostname": "bricktop"})
+        self.assertEqual(pod["nodeSelector"], {"chuck.io/desktop": "true"})
         self.assertIn("chuck.io/amd64", [t["key"] for t in pod["tolerations"]])
         self.assertTrue(pod["hostNetwork"])
         self.assertEqual(pod["dnsPolicy"], "ClusterFirstWithHostNet")
