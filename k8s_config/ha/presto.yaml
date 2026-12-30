@@ -39,3 +39,59 @@ rest:
         device_class: illuminance
         state_class: measurement
         unit_of_measurement: "lx"
+
+# Whether the Presto's /room.json answers with a reading, checked by curl
+# outside HA's own HTTP client, like the bedroom's (lcars_panel.yaml).
+command_line:
+  - binary_sensor:
+      name: Presto room reading
+      unique_id: presto_room_reading
+      command: curl -sf -m 10 http://presto:8767/room.json
+      value_template: "{{ 'on' if value_json is defined and value_json.up else 'off' }}"
+      payload_on: "on"
+      payload_off: "off"
+      scan_interval: 60
+
+automation:
+  # From 2026-12-29 14:02 every fetch timed out for 19 hours though the
+  # Presto answered curl from the same pod: the bedroom sensor's failure of
+  # 2026-10-23, and the same cure. So when the Presto has had a reading for
+  # 15 minutes and HA still has none, restart HA. It shares the bedroom
+  # watchdog's last-restart time, so all the watchdogs together restart HA
+  # at most once every 2 hours.
+  - id: presto_room_sensor_watchdog
+    alias: Presto sensor watchdog
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: "/5"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.presto_room_reading
+        state: "on"
+        for:
+          minutes: 15
+      - condition: template
+        value_template: >-
+          {% set s = states.sensor.presto_temperature %}
+          {{ s is none or (s.state in ['unavailable', 'unknown']
+             and now() - s.last_changed > timedelta(minutes=15)) }}
+      - condition: template
+        value_template: >-
+          {{ as_timestamp(now()) - [as_timestamp(states('input_datetime.lcars_room_watchdog_last_restart'), 0),
+                                    as_timestamp(states('input_datetime.lcars_calendar_watchdog_last_restart'), 0)] | max
+             > 2 * 3600 }}
+    actions:
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.lcars_room_watchdog_last_restart
+        data:
+          timestamp: "{{ now().timestamp() }}"
+      - action: system_log.write
+        data:
+          level: warning
+          logger: presto_room_sensor_watchdog
+          message: >-
+            The Presto's /room.json has a reading but sensor.presto_temperature
+            is {{ states('sensor.presto_temperature') }}: restarting Home Assistant.
+      - action: homeassistant.restart

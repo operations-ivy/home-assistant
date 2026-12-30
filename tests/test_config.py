@@ -314,9 +314,25 @@ class PrestoRoom(unittest.TestCase):
         # while it has its own reading (presto's uplink.indoor).
         self.assertIn("Presto temperature", [s["name"] for s in self.sensors])
 
-    def test_only_sensors_no_automations_or_services(self):
+    def test_only_action_is_the_watchdogs_restart(self):
         # Read-only: nothing in this package can change the thermostat or anything else.
-        self.assertEqual(set(self.pkg), {"rest"})
+        self.assertEqual(set(self.pkg), {"rest", "command_line", "automation"})
+        (watchdog,) = self.pkg["automation"]
+        self.assertEqual([step["action"] for step in watchdog["actions"]],
+                         ["input_datetime.set_datetime", "system_log.write", "homeassistant.restart"])
+
+    def test_watchdog_shares_the_2_hour_limit(self):
+        (watchdog,) = self.pkg["automation"]
+        panel = yaml.load(configmap()["lcars_panel.yaml"], Loader=_Loader)
+        bedroom = next(rule for rule in panel["automation"] if rule["id"] == "lcars_bedroom_sensor_watchdog")
+        self.assertEqual(watchdog["conditions"][2], bedroom["conditions"][2])
+        self.assertEqual(watchdog["actions"][0], bedroom["actions"][0])
+
+    def test_reading_check_asks_the_same_address(self):
+        check = self.pkg["command_line"][0]["binary_sensor"]
+        self.assertEqual(check["command"].split()[-1], self.rest["resource"])
+        for doc, want in (({"up": True}, "on"), ({"up": False}, "off")):
+            self.assertEqual(ha_render(check["value_template"], value_json=doc), want)
 
 
 def ha_render(template, home=None, states=None, **variables):
