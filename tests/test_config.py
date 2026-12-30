@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from typing import NamedTuple
 
 import yaml
 
@@ -370,21 +371,26 @@ def observation(temperature, humidity):
     return {"properties": {"temperature": {"value": temperature}, "relativeHumidity": {"value": humidity}}}
 
 
-class _FakeHome:
-    """What sensor.hue_bulbs' templates read: lights as {id: (model, name, state, attributes)}."""
+class _Light(NamedTuple):
+    model: str
+    name: str
+    state: str
+    attributes: dict
 
-    def __init__(self, lights):
-        self.lights = lights
+    def unreachable(self):
+        return self._replace(state="unavailable", attributes={})
 
-    def functions(self):
-        return {
-            "integration_entities": lambda name: [*self.lights, "scene.office_read"],
-            "device_attr": lambda entity, key: dict(zip(("model", "name"), self.lights[entity]))[key],
-            "states": lambda entity: self.lights[entity][2],
-            "is_state": lambda entity, state: self.lights[entity][2] == state,
-            "state_attr": lambda entity, key: self.lights[entity][3].get(key),
-            "area_name": lambda entity: None,
-        }
+
+def fake_home(lights):
+    """Stand-ins for what sensor.hue_bulbs' templates call, over {entity: _Light}."""
+    return {
+        "integration_entities": lambda name: [*lights, "scene.office_read"],
+        "device_attr": lambda entity, key: getattr(lights[entity], key),
+        "states": lambda entity: lights[entity].state,
+        "is_state": lambda entity, state: lights[entity].state == state,
+        "state_attr": lambda entity, key: lights[entity].attributes.get(key),
+        "area_name": lambda entity: None,
+    }
 
 
 class HueBulbs(unittest.TestCase):
@@ -396,16 +402,16 @@ class HueBulbs(unittest.TestCase):
         pkg = yaml.load(configmap()["lights.yaml"], Loader=_Loader)
         (self.sensor,) = pkg["template"][0]["sensor"]
         self.lights = {
-            "light.den": ("Room", "Den", "on", {"entity_id": ["light.den_lamp", "light.den_lamp_2"]}),
-            "light.den_lamp": ("Hue lamp", "Den lamp", "on", self.LAMP),
-            "light.den_lamp_2": ("Hue lamp", "Den lamp 2", "unavailable", {}),
-            "light.upstairs": ("Zone", "Upstairs", "off", {"entity_id": ["light.attic_lamp"]}),
-            "light.attic_lamp": ("Hue lamp", "Attic lamp", "off", {}),
+            "light.den": _Light("Room", "Den", "on", {"entity_id": ["light.den_lamp", "light.den_lamp_2"]}),
+            "light.den_lamp": _Light("Hue lamp", "Den lamp", "on", self.LAMP),
+            "light.den_lamp_2": _Light("Hue lamp", "Den lamp 2", "unavailable", {}),
+            "light.upstairs": _Light("Zone", "Upstairs", "off", {"entity_id": ["light.attic_lamp"]}),
+            "light.attic_lamp": _Light("Hue lamp", "Attic lamp", "off", {}),
         }
 
     def read(self):
         def value(template):
-            return ha_render(template, functions=_FakeHome(self.lights).functions())
+            return ha_render(template, functions=fake_home(self.lights))
 
         attributes = self.sensor["attributes"]
         bulbs = {bulb["id"]: bulb for bulb in value(attributes["bulbs"])}
@@ -422,11 +428,12 @@ class HueBulbs(unittest.TestCase):
         self.assertIsNone(bulbs["light.attic_lamp"]["level"])
 
     def test_unreachable_while_the_bridge_answers_is_off_by_hand(self):
-        lamp = self.read()[2]["light.den_lamp_2"]
+        _, _, bulbs = self.read()
+        lamp = bulbs["light.den_lamp_2"]
         self.assertEqual((lamp["state"], lamp["name"], lamp["room"]), ("by_hand", "Den lamp 2", "Den"))
 
     def test_the_bridge_down_is_not_off_by_hand(self):
-        self.lights = {entity: (model, name, "unavailable", {}) for entity, (model, name, *_) in self.lights.items()}
+        self.lights = {entity: light.unreachable() for entity, light in self.lights.items()}
         count, bridge, bulbs = self.read()
         self.assertEqual((count, bridge), (0, False))
         self.assertEqual({bulb["state"] for bulb in bulbs.values()}, {"unknown"})
@@ -434,14 +441,16 @@ class HueBulbs(unittest.TestCase):
 
     def test_all_off_by_hand_still_leaves_the_bridge_up(self):
         # A room reports off, not unavailable, when none of its bulbs can be reached.
-        self.lights["light.den"] = ("Room", "Den", "off", {"entity_id": ["light.den_lamp"]})
+        self.lights["light.den"] = _Light("Room", "Den", "off", {"entity_id": ["light.den_lamp"]})
         for lamp in ("light.den_lamp", "light.attic_lamp"):
-            self.lights[lamp] = (*self.lights[lamp][:2], "unavailable", {})
-        self.assertEqual({bulb["state"] for bulb in self.read()[2].values()}, {"by_hand"})
+            self.lights[lamp] = self.lights[lamp].unreachable()
+        _, _, bulbs = self.read()
+        self.assertEqual({bulb["state"] for bulb in bulbs.values()}, {"by_hand"})
 
     def test_a_dim_bulb_is_never_level_0(self):
-        self.lights["light.den_lamp"] = ("Hue lamp", "Den lamp", "on", {"brightness": 1})
-        self.assertEqual(self.read()[2]["light.den_lamp"]["level"], 1)
+        self.lights["light.den_lamp"] = _Light("Hue lamp", "Den lamp", "on", {"brightness": 1})
+        _, _, bulbs = self.read()
+        self.assertEqual(bulbs["light.den_lamp"]["level"], 1)
 
 
 class Outside(unittest.TestCase):
@@ -518,17 +527,23 @@ def _mentions(node, needle):
     return isinstance(node, str) and needle in node
 
 
-class BedroomLight(unittest.TestCase):
-    """Nothing here acts on the bedroom light: someone may be asleep there (2026-12-18).
+class BedroomLights(unittest.TestCase):
+    """Nothing here acts on a bedroom light: someone may be asleep there (2026-12-18;
+    both bedrooms since 2026-12-30). No package may name one."""
 
-    The Atom Lite's button automation was removed once the Atom left the
-    bedroom; no package may name light.lamp2 again.
-    """
+    BEDROOMS = (
+        "light.lamp2",  # the Bedroom's bulb before the Hue Bridge
+        "light.bedroom",  # its bulb and its room, and Bedroom 2's room
+        "light.hue_essential_lamp_1",  # Bedroom 2's bulb (and Living room 2's, _1_2)
+        "scene.bedroom",
+    )
 
-    def test_no_package_names_the_bedroom_light(self):
+    def test_no_package_names_a_bedroom_light(self):
         for name, text in configmap().items():
-            with self.subTest(package=name):
-                self.assertFalse(_mentions(yaml.load(text, Loader=_Loader), "light.lamp2"))
+            package = yaml.load(text, Loader=_Loader)
+            for light in self.BEDROOMS:
+                with self.subTest(package=name, light=light):
+                    self.assertFalse(_mentions(package, light))
 
 
 if __name__ == "__main__":
