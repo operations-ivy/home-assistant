@@ -315,7 +315,8 @@ class PrestoRoom(unittest.TestCase):
         self.assertIn("Presto temperature", [s["name"] for s in self.sensors])
 
     def test_only_action_is_the_watchdogs_restart(self):
-        # Read-only: nothing in this package can change the thermostat or anything else.
+        # Nothing in this package changes the thermostat: its one automation only
+        # saves the restart time, logs and restarts Home Assistant.
         self.assertEqual(set(self.pkg), {"rest", "command_line", "automation"})
         (watchdog,) = self.pkg["automation"]
         self.assertEqual([step["action"] for step in watchdog["actions"]],
@@ -333,6 +334,14 @@ class PrestoRoom(unittest.TestCase):
         self.assertEqual(check["command"].split()[-1], self.rest["resource"])
         for doc, want in (({"up": True}, "on"), ({"up": False}, "off")):
             self.assertEqual(ha_render(check["value_template"], value_json=doc), want)
+        self.assertEqual(ha_render(check["value_template"]), "off")  # not JSON
+
+    def test_watchdog_needs_a_missing_or_long_stuck_sensor(self):
+        (watchdog,) = self.pkg["automation"]
+        stuck = watchdog["conditions"][1]["value_template"]
+        self.assertIs(ha_render(stuck), True)  # never set up
+        for state in ("75.9", "unavailable"):  # working, or only just gone
+            self.assertIs(ha_render(stuck, states={"sensor.presto_temperature": state}), False)
 
 
 def ha_render(template, home=None, states=None, **variables):
