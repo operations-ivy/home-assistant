@@ -1,0 +1,68 @@
+# Every bulb on the Hue Bridge as one sensor, for the lights apps on the wall
+# panel (brick-panel) and the Presto: one request instead of one per bulb,
+# and nobody keeps a list of lights. A bulb paired with the Bridge shows up
+# here by itself, within a minute; one removed from it goes away.
+#
+# State: how many are on. Attribute `bridge`: whether the Bridge answers.
+# Attribute `bulbs`: one entry each, rooms in order:
+#   id, name, room
+#   state   on, off, or:
+#           by_hand  the Bridge answers but can't reach this bulb: someone
+#                    switched it off at the wall or the lamp. It comes back
+#                    here by itself when it has power again.
+#           unknown  the Bridge itself doesn't answer
+#   level (1-100), kelvin, rgb, mode (HA's color_mode): while it's on
+#
+# The Bridge's rooms and zones are lights to HA too (groups); they're left
+# out by their device's model, which stays known while they're unavailable. A
+# command always names one bulb, so no app can light a room by accident.
+# Reading `now()` renders this every minute, which is what finds new bulbs.
+template:
+  - sensor:
+      - name: Hue bulbs
+        unique_id: hue_bulbs
+        icon: mdi:lightbulb-group
+        state: >-
+          {% set ns = namespace(on=0) %}
+          {%- for id in integration_entities('hue') if id.startswith('light.')
+             and device_attr(id, 'model') not in ['Room', 'Zone'] and is_state(id, 'on') %}
+          {%- set ns.on = ns.on + 1 %}
+          {%- endfor %}
+          {{- ns.on }}
+        attributes:
+          bridge: >-
+            {% set ns = namespace(up=false) %}
+            {%- for id in integration_entities('hue') if id.startswith('light.')
+               and states(id) in ['on', 'off'] %}
+            {%- set ns.up = true %}
+            {%- endfor %}
+            {{- ns.up }}
+          bulbs: >-
+            {% set minute = now().minute %}
+            {%- set lights = integration_entities('hue') | select('match', 'light\\.') | sort | list %}
+            {%- set ns = namespace(up=false, rooms={}, bulbs=[]) %}
+            {%- for id in lights %}
+              {%- if states(id) in ['on', 'off'] %}{% set ns.up = true %}{% endif %}
+              {%- if device_attr(id, 'model') == 'Room' %}
+                {%- for member in state_attr(id, 'entity_id') or [] %}
+                  {%- set ns.rooms = dict(ns.rooms, **{member: device_attr(id, 'name')}) %}
+                {%- endfor %}
+              {%- endif %}
+            {%- endfor %}
+            {%- for id in lights if device_attr(id, 'model') not in ['Room', 'Zone'] %}
+              {%- set raw = states(id) %}
+              {%- set on = raw == 'on' %}
+              {%- set level = state_attr(id, 'brightness') if on else none %}
+              {%- set rgb = state_attr(id, 'rgb_color') if on else none %}
+              {%- set ns.bulbs = ns.bulbs + [{
+                'id': id,
+                'name': device_attr(id, 'name') or id,
+                'room': ns.rooms.get(id) or area_name(id) or '',
+                'state': raw if raw in ['on', 'off'] else ('by_hand' if ns.up else 'unknown'),
+                'level': none if level is none else [(level / 2.55) | round | int, 1] | max,
+                'kelvin': state_attr(id, 'color_temp_kelvin') if on else none,
+                'rgb': none if rgb is none else rgb | list,
+                'mode': (state_attr(id, 'color_mode') | string) if on else none,
+              }] %}
+            {%- endfor %}
+            {{- ns.bulbs | sort(attribute='room,name') }}
