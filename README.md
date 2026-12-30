@@ -45,16 +45,21 @@ thermostat locally over HomeKit (ecobee issues no new cloud API keys since
 The thermostat must be `climate.thermostat` (rename its entity after pairing,
 below).
 
-## Bluetooth: only the lamp proxy
+## The lights: the Hue Bridge
 
-The Hue Bluetooth bulbs (`light.lamp2`, `light.living_room_lamp3`) are reached
-only through the ESPHome proxy, `esphome/lamp-proxy.yaml`. The pod has no
-`/run/dbus` and no `NET_ADMIN`, and brick2000's own adapter
-(its onboard Raspberry Pi radio) is disabled in HA's
-Bluetooth integration. Through the host's BlueZ, every failed disconnect leaked
-a system D-Bus connection: in 2.5 days HA held 243 of root's 256, and the
-host's own services started failing (#30). That also retired `lamp.yaml`, the
-bluetoothd watchdog for `light.lamp`, which is the Office bulb, disabled in HA.
+Every bulb is on the Hue Bridge (HA's `hue` integration, since 2026-12-19).
+`k8s_config/ha/lights.yaml` makes them one sensor, `sensor.hue_bulbs`, which
+the lights apps on the wall panel and the Presto fill themselves from: its
+state is how many are on, and its `bulbs` attribute has each one's id, name,
+room, state, level and colour. A new bulb appears within a minute. A bulb the
+Bridge can't reach while the Bridge itself answers is `by_hand`: someone
+switched it off at the wall. Rooms and zones are left out, so an app's
+command always names one bulb.
+
+**No Bluetooth:** the pod has no `/run/dbus` and no `NET_ADMIN`, and HA's
+Bluetooth integration has the host's adapter disabled. Through the host's
+BlueZ, every failed disconnect leaked a system D-Bus connection, until the
+host's own services started failing (#30).
 
 ## Outside
 

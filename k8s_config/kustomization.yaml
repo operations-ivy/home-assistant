@@ -29,3 +29,4 @@ configMapGenerator:
       - weather.yaml=ha/weather.yaml
       - shopping.yaml=ha/shopping.yaml
       - kafka.yaml=ha/kafka.yaml
+      - lights.yaml=ha/lights.yaml
